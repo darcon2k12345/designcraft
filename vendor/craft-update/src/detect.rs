@@ -107,6 +107,20 @@ fn is_installer_entry(app: &App, display_name: &str, publisher: &str) -> bool {
     (publisher == PUBLISHER || publisher == LEGACY_PUBLISHER) && app.names().any(|n| n == display_name)
 }
 
+/// The exes of a per-user install of `app` in its default folders under `local_app_data`
+/// (`Programs\Patronus\<App>`, then the older `Programs\<App>`), under every name and exe it has had.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn per_user_candidates(app: &App, local_app_data: Option<&Path>) -> Vec<PathBuf> {
+    let Some(local) = local_app_data else { return Vec::new() };
+    let mut out = Vec::new();
+    for name in app.names() {
+        for dir in crate::msi_migrate::default_folders(local, name) {
+            out.extend(app.stems().map(|stem| dir.join(format!("{stem}.exe"))));
+        }
+    }
+    out
+}
+
 /// Where a Windows install of `app` may keep its exe, in the order to try: the entry's
 /// `InstallLocation`, then `<App>` under each Program Files root for each name the app has had,
 /// and in each folder `<stem>.exe` for each stem, current first. Doesn't touch the disk.
@@ -240,6 +254,9 @@ pub mod windows {
                 }
                 let version = key.get_value::<String, _>("DisplayVersion").ok().and_then(|v| version::parse(&v));
                 let location: String = key.get_value("InstallLocation").unwrap_or_default();
+                // Windows Installer's own entry for a per-user install often has no `InstallLocation`;
+                // the package's `Craft.<id>` entry (see craft_entry_location) always does.
+                let location = if location.is_empty() { craft_entry_location(&root, flags, app).unwrap_or_default() } else { location };
                 let exe = exe_path(app, (!location.is_empty()).then(|| PathBuf::from(location)).or_else(|| install_dir(app)));
                 out.push(MsiInstall { product_code: code, version, exe });
             }
@@ -256,9 +273,24 @@ pub mod windows {
     /// The folder the app's MSI remembers for its next upgrade, which is where it went when the
     /// launcher chose the folder.
     fn install_dir(app: &App) -> Option<PathBuf> {
-        [KEY_WOW64_64KEY, KEY_WOW64_32KEY].into_iter().find_map(|flags| {
-            let key = RegKey::predef(HKEY_LOCAL_MACHINE).open_subkey_with_flags(format!(r"SOFTWARE\{}", app.name), KEY_READ | flags).ok()?;
-            key.get_value::<String, _>("InstallDir").ok().filter(|d| !d.is_empty()).map(PathBuf::from)
+        // Per machine the package writes this under HKEY_LOCAL_MACHINE, per user under HKEY_CURRENT_USER.
+        [(HKEY_LOCAL_MACHINE, KEY_WOW64_64KEY), (HKEY_LOCAL_MACHINE, KEY_WOW64_32KEY), (HKEY_CURRENT_USER, 0)].into_iter().find_map(
+            |(hive, flags)| {
+                app.names().find_map(|name| {
+                    let key = RegKey::predef(hive).open_subkey_with_flags(format!(r"SOFTWARE\{name}"), KEY_READ | flags).ok()?;
+                    key.get_value::<String, _>("InstallDir").ok().filter(|d| !d.is_empty()).map(PathBuf::from)
+                })
+            },
+        )
+    }
+
+    /// The `InstallLocation` of the package's own `Craft.<id>` uninstall entry in `root`. Its display
+    /// name carries a "(Craft Apps)" suffix, so [`is_installer_entry`] never matches it, but it always
+    /// names the folder the package was installed to.
+    fn craft_entry_location(root: &RegKey, flags: u32, app: &App) -> Option<String> {
+        app.stems().find_map(|stem| {
+            let key = root.open_subkey_with_flags(format!("Craft.{stem}"), KEY_READ | flags).ok()?;
+            key.get_value::<String, _>("InstallLocation").ok().filter(|l| !l.is_empty())
         })
     }
 
@@ -266,8 +298,8 @@ pub mod windows {
     fn exe_path(app: &App, location: Option<PathBuf>) -> Option<PathBuf> {
         for stem in app.stems() {
             let app_paths = format!(r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\{stem}.exe");
-            for flags in [KEY_WOW64_64KEY, KEY_WOW64_32KEY] {
-                if let Ok(key) = RegKey::predef(HKEY_LOCAL_MACHINE).open_subkey_with_flags(&app_paths, KEY_READ | flags)
+            for (hive, flags) in [(HKEY_LOCAL_MACHINE, KEY_WOW64_64KEY), (HKEY_LOCAL_MACHINE, KEY_WOW64_32KEY), (HKEY_CURRENT_USER, 0)] {
+                if let Ok(key) = RegKey::predef(hive).open_subkey_with_flags(&app_paths, KEY_READ | flags)
                     && let Ok(path) = key.get_value::<String, _>("")
                 {
                     let p = PathBuf::from(path.trim_matches('"'));
@@ -283,7 +315,8 @@ pub mod windows {
                 roots.push(PathBuf::from(pf));
             }
         }
-        exe_candidates(app, location.as_deref(), &roots).into_iter().find(|p| p.exists())
+        let per_user = super::per_user_candidates(app, crate::folders::data_local_dir().as_deref());
+        exe_candidates(app, location.as_deref(), &roots).into_iter().chain(per_user).find(|p| p.exists())
     }
 
     pub fn detect(app: &App) -> Option<Installed> {
@@ -978,5 +1011,33 @@ mod patronus_publisher_tests {
         assert!(is_installer_entry(&app, "X", "Learning Machines LLC"));
         assert!(!is_installer_entry(&app, "X", "Someone Else"));
         assert!(!is_installer_entry(&app, "Another App", "Patronus"));
+    }
+}
+
+#[cfg(test)]
+mod patronus_per_user_tests {
+    use super::*;
+
+    fn patronus_design() -> App {
+        App { former_ids: &["designcraft"], former_names: &["DesignCraft"], ..App::new("patronusdesign", "Patronus Design", "t", "o/r") }
+    }
+
+    #[test]
+    fn a_per_user_install_is_sought_in_both_default_folders_under_every_name() {
+        let local = PathBuf::from(r"C:\Users\Someone\AppData\Local");
+        let found = per_user_candidates(&patronus_design(), Some(&local));
+        let programs = local.join("Programs");
+        // The suite folder first, which is where the installer puts it, then the older folder.
+        assert_eq!(found[0], programs.join("Patronus").join("Patronus Design").join("patronusdesign.exe"));
+        assert!(found.contains(&programs.join("Patronus").join("Patronus Design").join("designcraft.exe")));
+        assert!(found.contains(&programs.join("Patronus Design").join("patronusdesign.exe")));
+        assert!(found.contains(&programs.join("Patronus").join("DesignCraft").join("designcraft.exe")));
+        // Never the home folder: `Programs` is under AppData\Local, not next to it.
+        assert!(found.iter().all(|p| p.starts_with(&local)), "{found:?}");
+    }
+
+    #[test]
+    fn without_a_local_app_data_folder_there_is_nothing_to_search() {
+        assert!(per_user_candidates(&patronus_design(), None).is_empty());
     }
 }

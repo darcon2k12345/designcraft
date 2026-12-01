@@ -10,6 +10,7 @@ use craft_update::{
     App, Asset, Http, InstallLocations, InstallSource, Installed, JobPhase, LatestRelease, PackageKind, Paths, Platform, Release, Stop,
 };
 
+use crate::locate;
 use crate::plan::{self, Plan};
 
 /// What the app's main button should do.
@@ -81,8 +82,11 @@ impl Launcher {
         Ok(Self { paths, http, source, manifest_path, manifest })
     }
 
+    /// What is installed, with its location repaired to the real program file when the library
+    /// could only report a name (see [`locate`]). Everything else asks this, so Open, updating in
+    /// place and the status lines all see the same, usable answer.
     pub fn installed_copy(&self, app: &App) -> Option<Installed> {
-        detect(app, &self.manifest, &Snapshot::take())
+        detect(app, &self.manifest, &Snapshot::take()).map(|found| locate::with_program_file(app, found))
     }
 
     pub fn latest_release(&self, app: &App) -> Result<Option<Release>, String> {
@@ -106,7 +110,8 @@ impl Launcher {
     pub fn view(&self, app: &App) -> Result<View, String> {
         let installed = self.installed_copy(app);
         let installed_version = installed.as_ref().map(|i| i.version.as_ref().map_or_else(|| "unknown".to_string(), ToString::to_string));
-        let can_launch = installed.is_some();
+        let can_launch = installed.as_ref().is_some_and(locate::is_launchable);
+        let missing_file = installed.is_some() && !can_launch;
         let Some(release) = self.latest_release(app)? else {
             return Ok(View {
                 installed: installed_version,
@@ -128,6 +133,11 @@ impl Launcher {
                 Action::Nothing,
             ),
             Plan::ManagedElsewhere(message) => (message, Tone::Neutral, Action::Nothing),
+        };
+        let summary = if missing_file {
+            format!("{summary} Its program file couldn't be found, so it can't be opened from here: install it again to repair it.")
+        } else {
+            summary
         };
         Ok(View { installed: installed_version, latest: Some(latest), summary, tone, action, can_launch })
     }
@@ -175,6 +185,13 @@ impl Launcher {
 
     pub fn launch(&self, app: &App) -> Result<(), String> {
         let installed = self.installed_copy(app).ok_or_else(|| format!("{} isn't installed.", app.name))?;
+        if !locate::is_launchable(&installed) {
+            let looked = locate::searched_folders(app).iter().map(|f| f.display().to_string()).collect::<Vec<_>>().join("; ");
+            return Err(format!(
+                "{} is installed, but its program file couldn't be found (looked in: {looked}). Install it again from the launcher to repair it.",
+                app.name
+            ));
+        }
         install::launch(app, &installed, &self.paths)
     }
 }
