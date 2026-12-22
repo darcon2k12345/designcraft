@@ -1,6 +1,6 @@
 //! Help › About Patronus Design: tabs About · Contributors · Models. About is the splash with the
-//! ArtCraft mark, version, and community links (Discord first and largest), plus the other ArtCraft
-//! apps; Contributors and Models are the compiled-in credits (`crate::credits`).
+//! Patronus mark, version, and Request Support button; Contributors and Models are the compiled-in
+//! credits (`crate::credits`).
 
 use egui::{Color32, Rect, Sense, Stroke, pos2, vec2};
 use patronusdesign_engine::links;
@@ -11,12 +11,9 @@ use crate::theme::{Tokens, semibold};
 
 /// Patronus Design accent colour (the green of its shield icon).
 pub const BRAND: Color32 = Color32::from_rgb(0x4f, 0xc3, 0x6a);
-/// Colour of the community buttons (colour only; no third-party artwork).
-pub const DISCORD: Color32 = Color32::from_rgb(0x58, 0x65, 0xf2);
-
-/// The other Patronus apps (repository name, name, what it is).
-pub const SIBLINGS: &[(&str, &str, &str)] =
-    &[("photocraft", "Patronus Photo", "image editing"), ("pdfcraft", "Patronus PDF", "reading, organizing and protecting PDFs")];
+/// Colour of the Request Support buttons (high-contrast blue for white text).
+pub const SUPPORT_BG: Color32 = Color32::from_rgb(0x25, 0x63, 0xeb);
+const SUPPORT_BG_HOVER: Color32 = Color32::from_rgb(0x1d, 0x4e, 0xd8);
 
 /// The About window's tabs, in `UiState::about_tab` order (`help.about {tab}` names them in lowercase).
 pub const ABOUT_TABS: [&str; 3] = ["About", "Contributors", "Models"];
@@ -29,50 +26,37 @@ pub fn paint_mark(ui: &egui::Ui, rect: Rect, color: Color32) {
     ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, "P", egui::FontId::proportional(side * 0.62), Color32::WHITE);
 }
 
-/// A speech-bubble glyph (drawn in code) for Discord buttons.
-pub fn paint_chat_icon(p: &egui::Painter, c: egui::Pos2, s: f32, color: Color32) {
-    let body = Rect::from_center_size(c - vec2(0.0, s * 0.06), vec2(s, s * 0.72));
-    p.rect_filled(body, s * 0.24, color);
-    let tail = vec![
-        pos2(body.left() + s * 0.22, body.bottom() - 1.0),
-        pos2(body.left() + s * 0.12, body.bottom() + s * 0.24),
-        pos2(body.left() + s * 0.44, body.bottom() - 1.0),
-    ];
-    p.add(egui::Shape::convex_polygon(tail, color, Stroke::NONE));
-    let eye = s * 0.09;
-    let bg = if color.r() as u32 + color.g() as u32 + color.b() as u32 > 380 { DISCORD } else { Color32::WHITE };
-    p.circle_filled(body.center() - vec2(s * 0.18, 0.0), eye, bg);
-    p.circle_filled(body.center() + vec2(s * 0.18, 0.0), eye, bg);
+/// An envelope glyph (drawn in code) for Request Support buttons.
+pub fn paint_mail_icon(p: &egui::Painter, c: egui::Pos2, s: f32, color: Color32) {
+    let body = Rect::from_center_size(c, vec2(s, s * 0.72));
+    let stroke = Stroke::new((s * 0.11).max(1.2), color);
+    p.rect_stroke(body, s * 0.12, stroke, egui::StrokeKind::Inside);
+    let mid = pos2(body.center().x, body.center().y + s * 0.06);
+    p.line_segment([pos2(body.left() + s * 0.08, body.top() + s * 0.08), mid], stroke);
+    p.line_segment([pos2(body.right() - s * 0.08, body.top() + s * 0.08), mid], stroke);
 }
 
-/// The Discord button's size for `label`: `min`, widened when the label would not fit inside it.
-pub fn discord_button_size(ctx: &egui::Context, label: &str, min: egui::Vec2) -> egui::Vec2 {
+/// The Request Support button's size for `label`: `min`, widened when the label would not fit inside it.
+pub fn support_button_size(ctx: &egui::Context, label: &str, min: egui::Vec2) -> egui::Vec2 {
     let galley = crate::rtl::plain(ctx, label, semibold((min.y * 0.42).max(11.0)), Color32::WHITE);
     egui::vec2(min.x.max(min.y * 0.5 + 8.0 + galley.size().x + min.y), min.y)
 }
 
-/// The big community button. Returns true when clicked. `size` is the minimum: a longer label
-/// widens the button (see `discord_button_size`) rather than spilling out of it.
-pub fn discord_button(ui: &mut egui::Ui, label: &str, size: egui::Vec2) -> bool {
-    let size = discord_button_size(ui.ctx(), label, size);
+/// The Request Support button. Returns true when clicked. `size` is the minimum: a longer label
+/// widens the button (see `support_button_size`) rather than spilling out of it.
+pub fn support_button(ui: &mut egui::Ui, label: &str, size: egui::Vec2) -> bool {
+    let size = support_button_size(ui.ctx(), label, size);
     let icon = size.y * 0.5;
     let font = semibold((size.y * 0.42).max(11.0));
     let galley = crate::rtl::plain(ui.ctx(), label, font, Color32::WHITE);
     let total = icon + 8.0 + galley.size().x;
     let (r, resp) = ui.allocate_exact_size(size, Sense::click());
-    let resp = resp.on_hover_text(links::DISCORD).on_hover_cursor(egui::CursorIcon::PointingHand);
-    let fill = if resp.hovered() { Color32::from_rgb(0x47, 0x52, 0xc4) } else { DISCORD };
+    let resp = resp.on_hover_text(links::SUPPORT_EMAIL).on_hover_cursor(egui::CursorIcon::PointingHand);
+    let fill = if resp.hovered() { SUPPORT_BG_HOVER } else { SUPPORT_BG };
     ui.painter().rect_filled(r, size.y / 2.0, fill);
     let x0 = r.center().x - total / 2.0;
-    paint_chat_icon(ui.painter(), pos2(x0 + icon / 2.0, r.center().y), icon, Color32::WHITE);
+    paint_mail_icon(ui.painter(), pos2(x0 + icon / 2.0, r.center().y), icon, Color32::WHITE);
     ui.painter().galley(pos2(x0 + icon + 8.0, r.center().y - galley.size().y / 2.0), galley, Color32::WHITE);
-    resp.clicked()
-}
-
-/// A text link that opens `url`. Returns true when clicked.
-fn link(ui: &mut egui::Ui, text: &str, url: &str, color: Color32) -> bool {
-    let resp = ui.add(egui::Label::new(egui::RichText::new(text).size(13.0).color(color).underline()).sense(Sense::click()));
-    let resp = resp.on_hover_text(url).on_hover_cursor(egui::CursorIcon::PointingHand);
     resp.clicked()
 }
 
@@ -81,7 +65,7 @@ pub fn show(app: &mut DesignApp, ctx: &egui::Context) {
         return;
     }
     let t = Tokens::get(ctx);
-    let mut open: Option<&'static str> = None;
+    let mut open_support = false;
     let area = egui::Id::unique("about");
     let instance = area.with("placement");
     let resp = crate::modal_drag::modal(ctx, area, instance).show(ctx, |ui| {
@@ -148,54 +132,11 @@ pub fn show(app: &mut DesignApp, ctx: &egui::Context) {
                 egui::RichText::new(crate::i18n::tr(&app.ui.language, "Part of the Patronus suite of creative tools.")).size(12.0).color(t.text_dim),
             ));
             ui.add_space(16.0);
-            if discord_button(ui, crate::i18n::tr(&app.ui.language, "Community Discussions"), vec2(300.0, 40.0)) {
-                open = Some("discord");
+            if support_button(ui, crate::i18n::tr(&app.ui.language, "Request Support"), vec2(260.0, 40.0)) {
+                open_support = true;
             }
             ui.add_space(4.0);
-            ui.label(crate::rtl::widget(
-                ui,
-                egui::RichText::new(crate::i18n::tr(&app.ui.language, "GitHub Discussions — help, feedback and show-and-tell"))
-                    .size(11.0)
-                    .color(t.text_dim),
-            ));
-            ui.add_space(14.0);
-            ui.horizontal(|ui| {
-                // Centre the row of links.
-                let w = 330.0;
-                ui.add_space(((ui.available_width() - w) / 2.0).max(0.0));
-                for (text, key) in [("Releases", "appPage"), ("GitHub", "github"), ("Patronus on GitHub", "website"), ("Report an issue", "issues")] {
-                    if link(ui, crate::i18n::tr(&app.ui.language, text), links::get(key).unwrap_or_default(), t.accent) {
-                        open = Some(key);
-                    }
-                    ui.add_space(6.0);
-                }
-            });
-            ui.add_space(16.0);
-            ui.separator();
-            ui.add_space(6.0);
-            ui.label(crate::rtl::widget(
-                ui,
-                egui::RichText::new(crate::i18n::tr(&app.ui.language, "More Patronus apps")).font(semibold(12.0)).color(t.text_strong),
-            ));
-            ui.add_space(4.0);
-            ui.horizontal(|ui| {
-                let pad = ui.spacing().button_padding.x * 2.0 + ui.spacing().item_spacing.x;
-                let w: f32 = SIBLINGS
-                    .iter()
-                    .map(|(_, n, _)| ui.painter().layout_no_wrap(n.to_string(), egui::FontId::proportional(12.0), Color32::WHITE).size().x + pad)
-                    .sum::<f32>()
-                    - ui.spacing().item_spacing.x;
-                ui.add_space(((ui.available_width() - w) / 2.0).max(0.0));
-                for (slug, name, what) in SIBLINGS {
-                    let url = format!("{}/{slug}", links::WEBSITE);
-                    let b = ui
-                        .add(egui::Button::new(egui::RichText::new(*name).size(12.0)).corner_radius(10.0))
-                        .on_hover_text(format!("{} — {url}", crate::i18n::tr(&app.ui.language, what)));
-                    if b.clicked() {
-                        app.ui.pending_urls.push(url);
-                    }
-                }
-            });
+            ui.label(egui::RichText::new(links::SUPPORT_EMAIL).size(11.0).color(t.text_dim));
             ui.add_space(12.0);
             ui.label(crate::rtl::widget(
                 ui,
@@ -210,7 +151,7 @@ pub fn show(app: &mut DesignApp, ctx: &egui::Context) {
     if resp.should_close() {
         app.ui.about = false;
     }
-    if let Some(k) = open {
-        let _ = app.run(&format!("help.{k}"), json!({}));
+    if open_support {
+        let _ = app.run("help.requestSupport", json!({}));
     }
 }

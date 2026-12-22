@@ -62,11 +62,9 @@ struct PatronusDesignTools {
 impl Tools for PatronusDesignTools {
     fn instructions(&self) -> String {
         format!(
-            "{INSTRUCTIONS} Backend: {}. Community: {} (discussions), {} (releases), {} (source). The `app.links` command returns these links.",
+            "{INSTRUCTIONS} Backend: {}. Support: {}. The `app.links` command returns the support link.",
             self.backend.describe(),
-            patronusdesign_engine::links::DISCORD,
-            patronusdesign_engine::links::APP_PAGE,
-            patronusdesign_engine::links::GITHUB
+            patronusdesign_engine::links::SUPPORT_EMAIL
         )
     }
 
@@ -105,8 +103,7 @@ pub struct Server(craft_mcp_server::Server<PatronusDesignTools>);
 impl Server {
     pub fn new(backend: Box<dyn Backend>) -> Self {
         let info = Info { name: "patronusdesign", title: "Patronus Design", version: env!("CARGO_PKG_VERSION"), max_line: MAX_LINE_BYTES };
-        let options =
-            Options { website_url: Some(patronusdesign_engine::links::APP_PAGE.to_string()), tool_errors_as_results: true, strict_request_ids: true };
+        let options = Options { website_url: None, tool_errors_as_results: true, strict_request_ids: true };
         Self(craft_mcp_server::Server::new(info, PatronusDesignTools { backend }).with_options(options))
     }
 

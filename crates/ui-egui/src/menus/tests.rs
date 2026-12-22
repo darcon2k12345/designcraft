@@ -3383,14 +3383,20 @@ fn start_screen_scrolls_when_the_window_is_too_short() {
 // Regression test for #329: on the start screen (no document) the Help menu's links were greyed out.
 #[test]
 fn help_links_are_enabled_without_a_document() {
-    let app = crate::DesignApp::new(patronusdesign_engine::Session::new(), crate::Services::default());
+    let mut app = crate::DesignApp::new(patronusdesign_engine::Session::new(), crate::Services::default());
     assert!(app.session.active().is_none());
     let ids: Vec<&str> = UI_COMMANDS.iter().map(|c| c.0).filter(|id| id.starts_with("help.")).collect();
-    assert!(ids.contains(&"help.discord") && ids.contains(&"help.github"), "{ids:?}");
+    assert!(ids.contains(&"help.requestSupport"), "{ids:?}");
+    for removed in ["help.discord", "help.appPage", "help.github", "help.issues", "help.website", "help.app"] {
+        assert!(!ids.contains(&removed), "{removed} should not be in UI_COMMANDS: {ids:?}");
+    }
     for id in ids {
         assert!(menu_enabled(&app, id), "{id} must work from the start screen");
     }
     assert!(!menu_enabled(&app, "view.rulers"), "other UI commands still need a document");
+    let res = app.run("help.requestSupport", json!({})).unwrap();
+    assert_eq!(res["url"], patronusdesign_engine::links::SUPPORT);
+    assert_eq!(app.ui.pending_urls, vec![patronusdesign_engine::links::SUPPORT.to_string()]);
 }
 
 // Regression test for #248: the start screen offered no A6 sheet (it listed only the first ten presets).
