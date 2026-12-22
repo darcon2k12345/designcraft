@@ -53,6 +53,9 @@ pub type PointerFn = Box<dyn Fn() -> Option<egui::Pos2>>;
 /// Files delivered asynchronously with their original operation and document identity.
 pub type Inbox = std::sync::Arc<std::sync::Mutex<Vec<ImportedFile>>>;
 
+/// Opens a URL or `mailto:` URI in the system's default handler (browser or email app).
+pub type OpenUrlFn = Box<dyn Fn(&str) -> Result<(), String>>;
+
 /// Platform services injected by the host (desktop or web). File dialogs aren't among them: the
 /// app asks for them itself and the host shows them (`DesignApp::show_file_dialogs`).
 #[derive(Default)]
@@ -88,6 +91,9 @@ pub struct Services {
     /// pointer events fills no frame: an image loads the place cursor, and other files land in the
     /// middle of the view (`canvas::drop_point`).
     pub pointer: Option<PointerFn>,
+    /// Open a URL or `mailto:` URI in the system handler (native). Falls back to `ctx.open_url`
+    /// when unset (web).
+    pub open_url: Option<OpenUrlFn>,
     /// Documents the person opens (File › Open, Open Recent, a drop, the operating system) are
     /// read on a worker thread while the UI keeps running, with "Opening …" in the status line.
     /// Off: they open within the command, as scripts' opens always do.

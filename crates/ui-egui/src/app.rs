@@ -312,7 +312,11 @@ impl DesignApp {
             chrome::resize_borders(self, ui);
         }
         for url in std::mem::take(&mut self.ui.pending_urls) {
-            ctx.open_url(egui::OpenUrl::new_tab(url));
+            let opened = self.services.open_url.as_ref().map(|f| f(&url).is_ok()).unwrap_or(false);
+            if !opened {
+                let open_url = if url.starts_with("mailto:") { egui::OpenUrl::same_tab(&url) } else { egui::OpenUrl::new_tab(&url) };
+                ctx.open_url(open_url);
+            }
         }
         if !ctx.will_discard() {
             // A settled UI pass has taken the injected step (a discarded pass has not). Keep

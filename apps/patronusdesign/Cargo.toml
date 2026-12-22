@@ -29,6 +29,8 @@ winresource = "0.1"
 rfd = { workspace = true }
 # `image-data`: Edit › Paste reads bitmaps from the clipboard (src/clipboard_image.rs).
 arboard = { workspace = true, features = ["image-data"] }
+# Opens URLs and mailto: links in the platform's default handler (browser or email app).
+open = "5"
 
 [target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
 # The same winit eframe uses: to pick the X11 backend (file drag-and-drop) in main.rs.

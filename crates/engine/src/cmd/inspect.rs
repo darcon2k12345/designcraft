@@ -9,8 +9,8 @@ use crate::{Result, Session};
 pub fn specs() -> Vec<CommandSpec> {
     vec![
         cmd!(query "document.inspect", "Inspect Document", [], None, "{} → pages, spreads, items, stories (with overset), styles, swatches, selection", has_doc, inspect),
-        cmd!(query "app.links", "Community & Project Links", [], None,
-            "{} → {discord, website, appPage, github, issues} (community discussions, Patronus on GitHub, Patronus Design releases and repository)", always, |_, _| Ok(crate::links::all())),
+        cmd!(query "app.links", "Support Link", [], None,
+            "{} → {support, supportEmail} (Patronus support email)", always, |_, _| Ok(crate::links::all())),
         cmd!(query "document.list", "List Documents", [], None, "{}", always, |s, _| {
             let preview = s.new_document_preview();
             Ok(json!(s

@@ -78,14 +78,9 @@ Options:
 Prints {"completed": n, "results": [...]}, plus failedIndex / failedCommand / error and a
 non-zero exit when a step fails."#;
 
-/// The links line under the usage block.
+/// The support line under the usage block.
 fn usage_footer() -> String {
-    format!(
-        "\nCommunity: {}  ·  {}  ·  {}",
-        patronusdesign_engine::links::DISCORD,
-        patronusdesign_engine::links::APP_PAGE,
-        patronusdesign_engine::links::GITHUB
-    )
+    format!("\nSupport: {}", patronusdesign_engine::links::SUPPORT_EMAIL)
 }
 
 /// stdout went away. A reader that stopped early (a closed pipe) ends the program quietly, as
@@ -214,8 +209,8 @@ fn main() -> ExitCode {
         Some("validate-pdf") => report(validate_pdf(args.get(1..).unwrap_or_default())),
         Some("thumbnail") => report(thumbnail(&args[1..])),
         Some("links") => {
-            use patronusdesign_engine::links::{APP_PAGE, DISCORD, GITHUB, ISSUES, WEBSITE};
-            outln!("Community {DISCORD}\nPatronus  {WEBSITE}\nReleases  {APP_PAGE}\nGitHub    {GITHUB}\nIssues    {ISSUES}");
+            use patronusdesign_engine::links::{SUPPORT, SUPPORT_EMAIL};
+            outln!("Support   {SUPPORT_EMAIL} ({SUPPORT})");
             ExitCode::SUCCESS
         }
         // Asking for help is not an error: it goes to stdout and succeeds. An unknown command

@@ -85,8 +85,8 @@ fn with_no_arguments_it_prints_the_usage_block_and_fails() {
 fn help_goes_to_stdout_and_succeeds_in_all_three_spellings() {
     let long = run(&["--help"]).succeeded("--help");
     assert!(long.starts_with("usage: patronusdesign-cli run"), "{long:?}");
-    // The community links are under the usage block, for someone who has nowhere else to ask.
-    assert!(long.contains("Community:") && long.contains("discussions"), "{long:?}");
+    // The support address is under the usage block, for someone who has nowhere else to ask.
+    assert!(long.contains("Support:") && long.contains("support@patronusuk.com"), "{long:?}");
     for spelling in ["-h", "help"] {
         assert_eq!(run(&[spelling]).succeeded(spelling), long, "{spelling} prints the same help");
     }

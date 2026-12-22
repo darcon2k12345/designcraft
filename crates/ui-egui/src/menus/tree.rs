@@ -107,7 +107,7 @@ pub enum AppMenuItem {
 pub const MAC_APP_MENU: &[AppMenuItem] = &[
     AppMenuItem::Cmd { id: "dc-about", label: "About Patronus Design", command: "help.about" },
     AppMenuItem::Cmd { id: "dc-updates", label: "Check for Updates…", command: "help.checkForUpdates" },
-    AppMenuItem::Cmd { id: "dc-discord", label: "Community Discussions…", command: "help.discord" },
+    AppMenuItem::Cmd { id: "dc-support", label: "Request Support", command: "help.requestSupport" },
     AppMenuItem::Sep,
     AppMenuItem::Cmd { id: "dc-settings", label: "Settings…", command: "app.preferences" },
     AppMenuItem::Language,
