@@ -64,7 +64,7 @@ impl Tools for PatronusDesignTools {
         format!(
             "{INSTRUCTIONS} Backend: {}. Support: {}. The `app.links` command returns the support link.",
             self.backend.describe(),
-            patronusdesign_engine::links::SUPPORT_EMAIL
+            patronusdesign_engine::links::SUPPORT_EMAIL,
         )
     }
 

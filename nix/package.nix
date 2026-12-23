@@ -12,7 +12,7 @@
 #     the revision the release workflow uses); without it everything builds and runs, but some
 #     scripts (e.g. Japanese, Chinese) have no glyphs;
 #   * `doCheck` is off: the test suite needs corpora and a GPU the Nix sandbox cannot provide
-#     (`cargo xtask ci` is the gate). `pkgs.patronusdesign.overrideAttrs { doCheck = true; }` runs it.
+#     (`cargo xtask ci` is the gate). `pkgs.designcraft.overrideAttrs { doCheck = true; }` runs it.
 #
 # Everything in the product is pure Rust, so this needs no build system beyond cargo plus the
 # libraries winit/wgpu `dlopen` at run time (see `runtimeLibs`).
@@ -200,7 +200,7 @@ rustPlatform.buildRustPackage {
       masters, typography and print output. It ships with patronusdesign-cli, a headless command runner
       and MCP server for AI agents.
     '';
-    homepage = "https://github.com/darcon2k12345/designcraft";
+    homepage = "https://getartcraft.com/apps/patronusdesign";
     license = with lib.licenses; [
       mit
       asl20

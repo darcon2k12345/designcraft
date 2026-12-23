@@ -95,6 +95,7 @@ impl Launcher {
         match answer.latest {
             LatestRelease::Found(release) => Ok(Some(release)),
             LatestRelease::None => Ok(None),
+            LatestRelease::RateLimited => Err(format!("GitHub rate-limited the release check for {}; try again later", app.repo)),
             LatestRelease::Failed(why) => Err(format!("couldn't look up the latest release of {} ({why})", app.repo)),
         }
     }

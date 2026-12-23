@@ -13,6 +13,7 @@ unicode-bidi = { workspace = true }
 unicode-segmentation = { workspace = true }
 unicode-bidi-mirroring = { workspace = true }
 unicode-script = { workspace = true }
+unicode-properties = { workspace = true }
 patronusdesign-geom = { workspace = true }
 patronusdesign-color = { workspace = true }
 patronusdesign-doc = { workspace = true }
@@ -20,9 +21,11 @@ patronusdesign-fonts = { workspace = true }
 log = { workspace = true }
 regex = { workspace = true }
 fancy-regex = { workspace = true }
+unicode-normalization = "0.1.26"
 miniz_oxide = "0.8"
-hypher = { version = "0.1.8", default-features = false, features = ["alloc", "dutch", "french", "german", "greek", "italian", "portuguese", "spanish", "norwegian", "danish"] }
+hypher = { version = "0.1.8", default-features = false, features = ["alloc", "croatian", "dutch", "estonian", "french", "german", "greek", "italian", "portuguese", "spanish", "norwegian", "danish", "hindi", "marathi", "bengali", "assamese", "gujarati", "panjabi", "oriya", "tamil", "telugu", "kannada", "malayalam"] }
 
 [dev-dependencies]
 patronusdesign-fonts = { workspace = true, features = ["testing"] }
 proptest = { workspace = true }
+serde_json = { workspace = true }

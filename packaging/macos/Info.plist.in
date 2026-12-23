@@ -16,6 +16,7 @@
     <string>de</string>
     <string>es</string>
     <string>fr</string>
+    <string>he</string>
     <string>hu</string>
     <string>it</string>
     <string>ja</string>
@@ -64,7 +65,7 @@
   <key>NSRequiresAquaSystemAppearance</key>
   <false/>
   <key>NSHumanReadableCopyright</key>
-  <string>Copyright © the DesignCraft authors. MIT OR Apache-2.0.</string>
+  <string>Copyright © the Patronus Design authors. MIT OR Apache-2.0.</string>
 
   <!-- The documents Finder, the Dock and Open With hand to the app (an Apple event; see
        apps/patronusdesign/src/apple_events.rs). -->
@@ -141,7 +142,7 @@
       <key>UTTypeTagSpecification</key>
       <dict>
         <key>public.filename-extension</key>
-        <array><string>designcraft</string></array>
+        <array><string>patronusdesign</string></array>
         <key>public.mime-type</key>
         <array><string>application/x-designcraft</string></array>
       </dict>

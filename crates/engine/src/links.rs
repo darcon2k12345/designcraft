@@ -1,26 +1,25 @@
-//! Patronus support link (Help menu, About, start screen, title bar, CLI, MCP).
+//! Patronus Design support link (Help menu, About, start screen, CLI, MCP).
 
 use serde_json::{Value, json};
 
 /// Patronus support email address.
 pub const SUPPORT_EMAIL: &str = "support@patronusuk.com";
-/// Mailto URI opened by Request Support.
+/// Mailto link that opens the user's email app addressed to Patronus support.
 pub const SUPPORT: &str = "mailto:support@patronusuk.com";
 
 /// All links as JSON (the `app.links` command).
 pub fn all() -> Value {
     json!({
         "support": SUPPORT,
-        "supportEmail": SUPPORT_EMAIL,
     })
 }
 
-/// A link by key (`requestSupport` / `support`).
+/// A link by key (`support`).
 pub fn get(key: &str) -> Option<&'static str> {
-    match key {
-        "requestSupport" | "support" => Some(SUPPORT),
-        _ => None,
-    }
+    Some(match key {
+        "support" => SUPPORT,
+        _ => return None,
+    })
 }
 
 #[cfg(test)]
@@ -28,14 +27,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn support_link_is_a_mailto_uri() {
+    fn support_link_points_to_patronus_email() {
         assert_eq!(SUPPORT, format!("mailto:{SUPPORT_EMAIL}"));
-        assert_eq!(get("requestSupport"), Some(SUPPORT));
         assert_eq!(get("support"), Some(SUPPORT));
         assert_eq!(all()["support"], SUPPORT);
-        assert_eq!(all()["supportEmail"], SUPPORT_EMAIL);
         for removed in ["discord", "website", "appPage", "github", "issues"] {
-            assert!(get(removed).is_none(), "{removed} should be removed");
+            assert_eq!(get(removed), None, "{removed} should be removed");
+            assert!(all().get(removed).is_none(), "{removed} should not appear in app.links");
         }
     }
 }

@@ -20,8 +20,8 @@
   <!-- Only url types known to appstream 0.15 (Ubuntu 22.04, where CI validates): no vcs-browser. -->
   <url type="homepage">https://github.com/darcon2k12345/designcraft</url>
   <url type="bugtracker">https://github.com/darcon2k12345/designcraft/issues</url>
-  <url type="help">https://github.com/darcon2k12345/designcraft</url>
-  <url type="contact">https://github.com/darcon2k12345/designcraft/discussions</url>
+  <url type="help">mailto:support@patronusuk.com</url>
+  <url type="contact">mailto:support@patronusuk.com</url>
   <categories>
     <category>Graphics</category>
     <category>RasterGraphics</category>
@@ -36,7 +36,7 @@
   <screenshots>
     <screenshot type="default">
       <caption>Magazine spread with threaded text frames and layout properties</caption>
-      <image type="source" width="1600" height="1000">https://raw.githubusercontent.com/darcon2k12345/designcraft/main/docs/images/ui-spread.png</image>
+      <image type="source" width="1600" height="1000">https://raw.githubusercontent.com/storytold/designcraft/main/docs/images/ui-spread.png</image>
     </screenshot>
   </screenshots>
   <branding>
