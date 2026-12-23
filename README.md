@@ -30,7 +30,7 @@
   <img alt="License: MIT OR Apache-2.0" src="https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-4d7a0a?style=flat-square">
   <img alt="Agent-drivable over MCP" src="https://img.shields.io/badge/agents-MCP-7bb51c?style=flat-square">
   <br>
-  <a href="https://sonarcloud.io/project/overview?id=storytold_designcraft"><img alt="Scanned by SonarCloud" src="https://img.shields.io/badge/Scanned_by-SonarCloud-4b9fd5?style=flat-square&logo=sonarqubecloud&logoColor=white"></a>
+  <a href="https://sonarcloud.io/project/overview?id=storytold_patronusdesign"><img alt="Scanned by SonarCloud" src="https://img.shields.io/badge/Scanned_by-SonarCloud-4b9fd5?style=flat-square&logo=sonarqubecloud&logoColor=white"></a>
   <a href="https://coderabbit.ai"><img alt="Reviewed by CodeRabbit" src="https://img.shields.io/coderabbit/prs/github/storytold/designcraft?style=flat-square&label=Reviewed%20by%20CodeRabbit&logo=coderabbit"></a>
 </p>
 
@@ -39,7 +39,7 @@
 </p>
 
 <p align="center">
-  <a href="https://getartcraft.com/apps/designcraft"><b>Patronus Design on getartcraft.com</b></a> ·
+  <a href="https://getartcraft.com/apps/patronusdesign"><b>Patronus Design on getartcraft.com</b></a> ·
   <a href="https://getartcraft.com/">ArtCraft</a> ·
   <a href="https://getartcraft.com/apps">All Crafting Apps</a>
 </p>
@@ -57,7 +57,7 @@
 
 <p align="center">
   <a href="#the-sample-magazine">The sample magazine</a> ·
-  <a href="#why-patronus-design">Why Patronus Design</a> ·
+  <a href="#why-patronusdesign">Why Patronus Design</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#web">Web</a> ·
   <a href="#architecture">Architecture</a> ·
@@ -185,7 +185,12 @@ and `apps/patronusdesign/src/gpu/backend.rs` (the backend).
   records the backend being tried until the first frame has been presented. A record left behind
   means that backend crashed (or the app was killed) at start-up, so the next start tries the next
   backend and says so in the status bar. The list starts over once every backend has failed, or
-  with a new Patronus Design version; delete the file or set `WGPU_BACKEND` to start afresh.
+  with a new Patronus Design version; delete the file or set `WGPU_BACKEND` to start afresh. One more
+  case clears it: a start that finds no adapter at all of its backend, while the record blames
+  one, forgets the recorded failures and starts over once (a kill before the first frame looks
+  like a crash, and the next start's fallback backend may have no adapter that can show the
+  window); `gpu.json` notes that, so a backend that really crashes isn't tried again on every
+  launch, until a frame has been shown.
 - **Adapter.** Among the adapters of those backends, the app picks the one that draws the window
   (eframe's `native_adapter_selector`): adapters that report they can't present to the window are
   never tried; then the one `WGPU_ADAPTER_NAME` names; hardware before software (llvmpipe, WARP);
@@ -210,7 +215,9 @@ and `apps/patronusdesign/src/gpu/backend.rs` (the backend).
   backend reports no ids (Metal lists every GPU of a dual-GPU Mac as `0000:0000`). What was left
   out travels in the restarted app's `--gpu-skip=` argument (`Vulkan:1002:164e`, `Metal:Intel
   Iris Pro Graphics`, or a whole backend such as `Dx12`), one more on each restart, so the
-  restarts end. When nothing is left, the app logs why and exits with an error. Documents
+  restarts end (that one start over with the recorded backend failures forgotten passes
+  `--gpu-skip=retried` and keeps the adapters left out so far, but drops the backends and the
+  software markers). When nothing is left, the app logs why and exits with an error. Documents
   recovered after a crash stay in the recovery folder until they are saved or closed, so a restart
   never loses them.
 - **If the window's first frame is late** (20 seconds after the app was created and the files
@@ -262,7 +269,7 @@ egui frontend is a separate crate, so the UI can be swapped without touching the
 
 ## Downloads
 
-**New to Patronus Design?** Download it from the [Patronus Design page on getartcraft.com](https://getartcraft.com/apps/designcraft). That's the easiest way to install it.
+**New to Patronus Design?** Download it from the [Patronus Design page on getartcraft.com](https://getartcraft.com/apps/patronusdesign). That's the easiest way to install it.
 
 **Want a specific build or format?** On GitHub, the [latest release](https://github.com/storytold/designcraft/releases/latest) has every build listed below, and [all releases](https://github.com/storytold/designcraft/releases) has earlier versions and their notes. `<ver>` in the file names is the version number, and `SHA256SUMS.txt` lists a checksum for every file.
 
@@ -278,10 +285,12 @@ Installers and executables are code-signed.
 
 ### macOS
 
+Choose `aarch64` for Apple silicon or `x86_64` for Intel wherever the filename uses `<arch>`. The `universal` download runs on either Mac.
+
 | Build | File | Notes |
 |---|---|---|
-| App and bundled CLI, universal (Apple silicon + Intel) | `patronusdesign-<ver>-macos-universal.dmg` | Signed and notarized |
-| Command-line tool, universal | `patronusdesign-cli-<ver>-macos-universal.zip` | Signed and notarized |
+| App and bundled CLI, Apple silicon or Intel | `patronusdesign-<ver>-macos-<arch>.dmg` | Signed and notarized |
+| Command-line tool, Apple silicon or Intel | `patronusdesign-cli-<ver>-macos-<arch>.zip` | Signed and notarized |
 
 ### Linux
 
@@ -312,6 +321,8 @@ emerge --ask media-gfx/patronusdesign-bin
 
 ### FreeBSD
 
+Current prebuilt FreeBSD downloads require FreeBSD 15.1 or later; they are not compatible with FreeBSD 14.x.
+
 | Build | File |
 |---|---|
 | x86_64 | `patronusdesign-<ver>-freebsd-x86_64.tar.gz` |
@@ -336,7 +347,7 @@ stand on its own.
 | <img src="https://raw.githubusercontent.com/storytold/lightcraft/main/assets/app-icon/hicolor/64x64/apps/ai.storyteller.lightcraft.png" alt="" width="32" height="32"> | **LightCraft** | Photo library and raw development | [GitHub](https://github.com/storytold/lightcraft) | [Website](https://getartcraft.com/apps/lightcraft) |
 | <img src="https://raw.githubusercontent.com/storytold/pdfcraft/main/assets/app-icon/hicolor/64x64/apps/ai.storyteller.pdfcraft.png" alt="" width="32" height="32"> | **PdfCraft** | Reading, organizing and protecting PDFs | [GitHub](https://github.com/storytold/pdfcraft) | [Website](https://getartcraft.com/apps/pdfcraft) |
 | <img src="https://raw.githubusercontent.com/storytold/effectcraft/main/assets/app-icon/hicolor/64x64/apps/ai.storyteller.effectcraft.png" alt="" width="32" height="32"> | **EffectCraft** | Motion graphics and visual effects | [GitHub](https://github.com/storytold/effectcraft) | [Website](https://getartcraft.com/apps/effectcraft) |
-| <img src="https://raw.githubusercontent.com/storytold/designcraft/main/assets/app-icon/hicolor/64x64/apps/com.patronus.patronusdesign.png" alt="" width="32" height="32"> | **Patronus Design** | Page layout and publishing | [GitHub](https://github.com/storytold/designcraft) | [Website](https://getartcraft.com/apps/designcraft) |
+| <img src="https://raw.githubusercontent.com/storytold/designcraft/main/assets/app-icon/hicolor/64x64/apps/com.patronus.patronusdesign.png" alt="" width="32" height="32"> | **Patronus Design** | Page layout and publishing | [GitHub](https://github.com/storytold/designcraft) | [Website](https://getartcraft.com/apps/patronusdesign) |
 | <img src="https://raw.githubusercontent.com/storytold/figcraft/main/assets/app-icon/hicolor/64x64/apps/ai.storyteller.figcraft.png" alt="" width="32" height="32"> | **FigCraft** | Interface design and prototyping | [GitHub](https://github.com/storytold/figcraft) | [Website](https://getartcraft.com/apps/figcraft) |
 | <img src="https://raw.githubusercontent.com/storytold/wordcraft/main/assets/app-icon/hicolor/64x64/apps/ai.storyteller.wordcraft.png" alt="" width="32" height="32"> | **WordCraft** | Word processing and documents | [GitHub](https://github.com/storytold/wordcraft) | [Website](https://getartcraft.com/apps/wordcraft) |
 | <img src="https://raw.githubusercontent.com/storytold/soundcraft/main/assets/app-icon/hicolor/64x64/apps/ai.storyteller.soundcraft.png" alt="" width="32" height="32"> | **SoundCraft** | Audio recording and editing | [GitHub](https://github.com/storytold/soundcraft) | [Website](https://getartcraft.com/apps/soundcraft) |
@@ -346,6 +357,13 @@ stand on its own.
 | <img src="https://raw.githubusercontent.com/storytold/texturecraft/main/assets/app-icon/hicolor/64x64/apps/ai.storyteller.texturecraft.png" alt="" width="32" height="32"> | **TextureCraft** | 3D texture painting | [GitHub](https://github.com/storytold/texturecraft) | [Website](https://getartcraft.com/apps/texturecraft) |
 | <img src="https://raw.githubusercontent.com/storytold/craft-anything/main/assets/app-icon/hicolor/64x64/apps/ai.storyteller.craft-anything.png" alt="" width="32" height="32"> | **Craft Anything** | See how any software works, then build your own | [GitHub](https://github.com/storytold/craft-anything) | [Website](https://getartcraft.com/apps/craft-anything) |
 | <img src="https://raw.githubusercontent.com/tangency-labs/solidcraft/main/assets/icons/app/linux/exports/hicolor/64x64/apps/io.tangencylabs.solidcraft.png" alt="" width="32" height="32"> | **SolidCraft** | Parametric 3D CAD by Tangency Labs (community app) | [GitHub](https://github.com/tangency-labs/solidcraft) | |
+| <img src="https://raw.githubusercontent.com/storytold/anicraft/main/assets/app-icon/hicolor/64x64/apps/ai.storyteller.anicraft.png" alt="" width="32" height="32"> | **AniCraft** | 2D vector animation | [GitHub: AniCraft](https://github.com/storytold/anicraft) | [Website](https://getartcraft.com/apps/anicraft) |
+|  | **ArtCraft** | AI-assisted image and video creation | [GitHub: ArtCraft](https://github.com/storytold/artcraft) | [Website](https://getartcraft.com/) |
+| <img src="https://raw.githubusercontent.com/storytold/craft-launcher/main/assets/app-icon/hicolor/64x64/apps/ai.storyteller.artcraft-launcher.png" alt="" width="32" height="32"> | **ArtCraft Launcher** | Discover and install Craft apps | [GitHub: ArtCraft Launcher](https://github.com/storytold/craft-launcher) | [Releases](https://github.com/storytold/craft-launcher/releases) |
+| <img src="https://raw.githubusercontent.com/storytold/fontcraft/main/assets/app-icon/hicolor/64x64/apps/ai.storyteller.fontcraft.png" alt="" width="32" height="32"> | **FontCraft** | Browse, compare and manage fonts | [GitHub: FontCraft](https://github.com/storytold/fontcraft) |  |
+| <img src="https://raw.githubusercontent.com/storytold/loopcraft/main/assets/app-icon/hicolor/64x64/apps/ai.storyteller.loopcraft.png" alt="" width="32" height="32"> | **LoopCraft** | Beats, patterns and songs | [GitHub: LoopCraft](https://github.com/storytold/loopcraft) |  |
+| <img src="https://raw.githubusercontent.com/storytold/materialcraft/main/assets/app-icon/hicolor/64x64/apps/ai.storyteller.materialcraft.png" alt="" width="32" height="32"> | **MaterialCraft** | Procedural materials | [GitHub: MaterialCraft](https://github.com/storytold/materialcraft) | [Website](https://getartcraft.com/apps/materialcraft) |
+| <img src="https://raw.githubusercontent.com/storytold/stencilcraft/main/assets/app-icon/hicolor/64x64/apps/ai.storyteller.stencilcraft.png" alt="" width="32" height="32"> | **StencilCraft** | Stencil design and cutting preparation | [GitHub: StencilCraft](https://github.com/storytold/stencilcraft) |  |
 
 And [**ArtCraft**](https://getartcraft.com/) itself, our AI image and video studio for artists who want real control.
 
@@ -368,13 +386,13 @@ And [**ArtCraft**](https://getartcraft.com/) itself, our AI image and video stud
   <a href="https://discord.gg/artcraft"><b>discord.gg/artcraft</b></a> ·
   <a href="https://getartcraft.com/">getartcraft.com</a> ·
   <a href="https://getartcraft.com/apps">The Crafting Apps</a> ·
-  <a href="https://getartcraft.com/apps/designcraft">Patronus Design</a>
+  <a href="https://getartcraft.com/apps/patronusdesign">Patronus Design</a>
 </p>
 
 ## License and credits
 
 Patronus Design is dual-licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option.
-Copyright (c) 2026 ArtCraft Team and the DesignCraft contributors. Required notices are in [NOTICE](NOTICE).
+Copyright (c) 2026 ArtCraft Team and the Patronus Design contributors. Required notices are in [NOTICE](NOTICE).
 
 Bundled fonts, icons, images and other assets keep their own open licenses; each one is listed
 with its author, source and license in [ASSETS.md](ASSETS.md).

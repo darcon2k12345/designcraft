@@ -5,7 +5,7 @@ order: 20
 verified: 0.7.1
 ---
 
-Download the file for your system from the [latest release](https://github.com/storytold/designcraft/releases/latest) and install it. In the file names, `<version>` stands for the version number, for example `0.7.1`. The release also has `SHA256SUMS.txt`, which lists a checksum for every file. The [Patronus Design page on getartcraft.com](https://getartcraft.com/apps/designcraft) links to the download as well.
+Download the file for your system from the [latest release](https://github.com/storytold/designcraft/releases/latest) and install it. In the file names, `<version>` stands for the version number, for example `0.7.1`. The release also has `SHA256SUMS.txt`, which lists a checksum for every file. The [Patronus Design page on getartcraft.com](https://getartcraft.com/apps/patronusdesign) links to the download as well.
 
 ## Windows 11
 

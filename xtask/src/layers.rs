@@ -53,6 +53,8 @@ pub const TABLE: &[(&str, Class)] = &[
     ("testkit", Class::Testkit),
     // L7 apps and tooling
     ("patronusdesign", Class::Exempt),
+    ("patronus-launcher", Class::Exempt),
+    ("patronus-release", Class::Standalone),
     ("cli", Class::Exempt),
     ("web", Class::Exempt),
     ("xtask", Class::Exempt),

@@ -13,7 +13,7 @@
 # it) and declares provides/conflicts against the AUR packages. Building a second one here under
 # the same asset name is what made the published package depend on upload order.
 #
-# Usage: packaging/linux/package.sh [--skip-build] [--formats "appimage deb rpm tar"]
+# Usage: packaging/linux/package.sh [--skip-build] [--formats "appimage deb rpm tar"] [--arch-tar-dir DIRECTORY]
 #
 # Needs: cargo; nfpm for deb/rpm (https://nfpm.goreleaser.com); appimagetool for the AppImage
 # (downloaded into $CARGO_TARGET_DIR if missing). Build on an old distro (CI: Ubuntu 22.04,
@@ -27,10 +27,16 @@ APP_ID=com.patronus.patronusdesign
 
 SKIP_BUILD=0
 FORMATS="appimage deb rpm tar"
+ARCH_TAR_DIR=
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --skip-build) SKIP_BUILD=1; shift ;;
     --formats) FORMATS="$2"; shift 2 ;;
+    --arch-tar-dir)
+      [[ -n "${2:-}" ]] || { echo "error: --arch-tar-dir needs a directory" >&2; exit 2; }
+      ARCH_TAR_DIR="$2"
+      shift 2
+      ;;
     -h | --help) sed -n '2,16p' "$0"; exit 0 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
@@ -43,10 +49,21 @@ case "$ARCH" in
   aarch64 | arm64) ARCH=aarch64; DEB_ARCH=arm64 ;;
   *) echo "unsupported architecture $ARCH" >&2; exit 2 ;;
 esac
-export PATRONUSDESIGN_MAINTAINER="${PATRONUSDESIGN_MAINTAINER:-Patronus Design maintainers <noreply@users.noreply.github.com>}"
+export PATRONUSDESIGN_MAINTAINER="${PATRONUSDESIGN_MAINTAINER:-Patronus Design maintainers <patronusdesign@storyteller.ai>}"
+IS_NIGHTLY=0
+if [[ "${PATRONUSDESIGN_BUILD_CHANNEL:-}" == nightly-v1 || "$VERSION" == *-nightly* ]]; then
+  IS_NIGHTLY=1
+  export PATRONUSDESIGN_BUILD_CHANNEL=nightly-v1
+  export PATRONUSDESIGN_OVERRIDE_VERSION="$VERSION"
+fi
 BASENAME="patronusdesign-$VERSION-linux-$ARCH"
 
-echo "==> Patronus Design $VERSION for Linux $ARCH ($FORMATS)"
+if [[ -n "$ARCH_TAR_DIR" && "$IS_NIGHTLY" != 1 ]]; then
+  echo "error: --arch-tar-dir is only for Nightly builds" >&2
+  exit 2
+fi
+
+echo "==> Patronus Design $VERSION for Linux $ARCH ($FORMATS, channel=${PATRONUSDESIGN_BUILD_CHANNEL:-stable})"
 
 has() {
   local fmt="$1"
@@ -64,8 +81,15 @@ if [[ "$SKIP_BUILD" = 0 ]]; then
   else
     (cd "$ROOT" && cargo build --release --locked -p patronusdesign -p patronusdesign-cli)
   fi
+  # The man-and-completions example writes patronusdesign-cli's man pages and shell completions below. It is built in
+  # its own cargo run: built with the binaries, its dev-dependencies' features would be unified into them.
+  if [[ -n "${CROSS_TARGET:-}" ]]; then
+    echo "note: cross build: the man-and-completions example runs on the build host, so it is built for the host" >&2
+  fi
+  (cd "$ROOT" && cargo build --release --locked -p patronusdesign-cli --example man-and-completions)
 fi
 BIN="$CARGO_TARGET_DIR/${CROSS_TARGET:+$CROSS_TARGET/}release"
+HOST_BIN="$CARGO_TARGET_DIR/release"
 WORK="$CARGO_TARGET_DIR/linux-package"
 STAGE="$WORK/root"
 rm -rf "$WORK"
@@ -74,7 +98,25 @@ rm -rf "$WORK"
 install -Dm755 "$BIN/patronusdesign" "$STAGE/usr/bin/patronusdesign"
 install -Dm755 "$BIN/patronusdesign-cli" "$STAGE/usr/bin/patronusdesign-cli"
 "${CROSS_COMPILE:-}strip" "$STAGE/usr/bin/patronusdesign" "$STAGE/usr/bin/patronusdesign-cli" 2>/dev/null || true
+# patronusdesign-cli's man pages and shell completions, from its clap definition, written by the example built above (a
+# --skip-build run needs it built too). zsh reads site-functions on Fedora and openSUSE; the deb also links the
+# completion into Debian's vendor-completions (nfpm.yaml).
+CLI_DOCS="$HOST_BIN/examples/man-and-completions"
+if [[ ! -x "$CLI_DOCS" ]]; then
+  echo "error: $CLI_DOCS is not built (cargo build --release -p patronusdesign-cli --example man-and-completions)" >&2
+  exit 1
+fi
+"$CLI_DOCS" "$WORK/cli-docs"
+install -Dm644 -t "$STAGE/usr/share/man/man1" "$WORK"/cli-docs/*.1
+install -Dm644 "$WORK/cli-docs/patronusdesign-cli.bash" "$STAGE/usr/share/bash-completion/completions/patronusdesign-cli"
+install -Dm644 "$WORK/cli-docs/_patronusdesign-cli" "$STAGE/usr/share/zsh/site-functions/_patronusdesign-cli"
+install -Dm644 "$WORK/cli-docs/patronusdesign-cli.fish" "$STAGE/usr/share/fish/vendor_completions.d/patronusdesign-cli.fish"
 install -Dm644 "$HERE/$APP_ID.desktop" "$STAGE/usr/share/applications/$APP_ID.desktop"
+if [[ "$IS_NIGHTLY" = 1 ]]; then
+  sed -e 's|^StartupWMClass=.*|StartupWMClass=com.patronus.patronusdesign.nightly-v1|' \
+      "$STAGE/usr/share/applications/$APP_ID.desktop" >"$STAGE/usr/share/applications/$APP_ID.desktop.tmp"
+  mv "$STAGE/usr/share/applications/$APP_ID.desktop.tmp" "$STAGE/usr/share/applications/$APP_ID.desktop"
+fi
 install -Dm644 "$HERE/$APP_ID.mime.xml" "$STAGE/usr/share/mime/packages/$APP_ID.xml"
 install -Dm644 "$HERE/$APP_ID.thumbnailer" "$STAGE/usr/share/thumbnailers/$APP_ID.thumbnailer"
 mkdir -p "$STAGE/usr/share/metainfo"
@@ -100,13 +142,95 @@ if has tar; then
   echo "wrote $DIST/$BASENAME.tar.gz"
 fi
 
+# The Arch handoff keeps the same basename as the plain tarball in a separate directory.
+# Flatpak, OCI and direct tar consumers still get the original binary, not this launcher.
+if [[ -n "$ARCH_TAR_DIR" ]]; then
+  mkdir -p "$ARCH_TAR_DIR"
+  if [[ "$(cd "$ARCH_TAR_DIR" && pwd -P)" == "$(cd "$DIST" && pwd -P)" ]]; then
+    echo "error: the Arch tar directory must differ from the release directory" >&2
+    exit 2
+  fi
+  bash "$HERE/nightly-arch-tar.sh" "$STAGE/usr" "$WORK/arch-tar" "$ARCH_TAR_DIR" "$BASENAME"
+fi
+
 # ---- .deb / .rpm --------------------------------------------------------------------------------
 if has deb || has rpm; then
   command -v nfpm >/dev/null || { echo "error: nfpm not found (https://nfpm.goreleaser.com/install/)" >&2; exit 1; }
   export VERSION
   export NFPM_ARCH="$DEB_ARCH"
+  NFPM_STAGE="$STAGE"
+  export NFPM_NAME="patronusdesign"
+  export NFPM_BIN="patronusdesign"
+  export NFPM_CLI="patronusdesign-cli"
+  if [[ "$IS_NIGHTLY" = 1 ]]; then
+    NIGHTLY_DESK_ID="$APP_ID.nightly-v1"
+    export NFPM_NAME="patronusdesign-nightly"
+    export NFPM_BIN="patronusdesign-nightly"
+    export NFPM_CLI="patronusdesign-nightly-cli"
+    NFPM_STAGE="$WORK/nfpm-root"
+    rm -rf "$NFPM_STAGE"
+    cp -R "$STAGE" "$NFPM_STAGE"
+    install -Dm755 "$NFPM_STAGE/usr/bin/patronusdesign" "$NFPM_STAGE/usr/lib/patronusdesign-nightly/patronusdesign"
+    cat >"$NFPM_STAGE/usr/bin/$NFPM_BIN" <<'WRAPPER'
+#!/bin/sh
+# Start the compiled nightly-v1 flavor. Its profile is the Launcher's protocol (the app refuses a
+# PATRONUSDESIGN_CONFIG_DIR override), so this wrapper passes the same pair the Launcher will.
+set -eu
+real_bin=/usr/lib/patronusdesign-nightly/patronusdesign
+if [ "${1:-}" = "--launch-profile" ] || [ "${1:-}" = "--profile-root" ]; then
+  # The Launcher already supplied the protocol: pass its command line through untouched.
+  exec "$real_bin" "$@"
+fi
+if [ "${1:-}" = "--version" ] || [ "${1:-}" = "-V" ]; then
+  exec "$real_bin" "$@"
+fi
+profile_root="${XDG_DATA_HOME:-${HOME:?HOME is required}/.local/share}/patronusdesign-nightly"
+if [ "${1:-}" = "--" ]; then
+  # The caller's own separator stays the only one.
+  exec "$real_bin" --launch-profile nightly-v1 --profile-root "$profile_root" "$@"
+fi
+exec "$real_bin" --launch-profile nightly-v1 --profile-root "$profile_root" -- "$@"
+WRAPPER
+    chmod 755 "$NFPM_STAGE/usr/bin/$NFPM_BIN"
+    rm -f "$NFPM_STAGE/usr/bin/patronusdesign"
+    mv "$NFPM_STAGE/usr/bin/patronusdesign-cli" "$NFPM_STAGE/usr/bin/$NFPM_CLI"
+    # The man pages and completions name the command they document: rename them for the nightly's command.
+    for f in "$NFPM_STAGE"/usr/share/man/man1/patronusdesign-cli*.1 "$NFPM_STAGE/usr/share/bash-completion/completions/patronusdesign-cli" \
+      "$NFPM_STAGE/usr/share/zsh/site-functions/_patronusdesign-cli" "$NFPM_STAGE/usr/share/fish/vendor_completions.d/patronusdesign-cli.fish"; do
+      sed -e "s/patronusdesign-cli/$NFPM_CLI/g" -e "s/patronusdesign\\\\-cli/${NFPM_CLI//-/\\\\-}/g" "$f" >"${f//patronusdesign-cli/$NFPM_CLI}.tmp"
+      rm -f "$f"
+      mv "${f//patronusdesign-cli/$NFPM_CLI}.tmp" "${f//patronusdesign-cli/$NFPM_CLI}"
+    done
+    mv "$NFPM_STAGE/usr/share/doc/patronusdesign" "$NFPM_STAGE/usr/share/doc/$NFPM_NAME"
+    sed -e "s#^Exec=patronusdesign\([[:space:]]\|$\)#Exec=$NFPM_BIN\1#" \
+        -e "s|^TryExec=patronusdesign$|TryExec=$NFPM_BIN|" \
+        -e "s|^Icon=$APP_ID$|Icon=$NIGHTLY_DESK_ID|" \
+        -e "s|^Name=Patronus Design$|Name=Patronus Design Nightly|" \
+        -e '/^MimeType=/d' \
+        "$NFPM_STAGE/usr/share/applications/$APP_ID.desktop" >"$NFPM_STAGE/usr/share/applications/$NIGHTLY_DESK_ID.desktop"
+    rm -f "$NFPM_STAGE/usr/share/applications/$APP_ID.desktop"
+    sed -e "s|<id>$APP_ID</id>|<id>$NIGHTLY_DESK_ID</id>|g" \
+        -e "s|<name>Patronus Design</name>|<name>Patronus Design Nightly</name>|g" \
+        -e "s|<launchable type=\"desktop-id\">$APP_ID.desktop</launchable>|<launchable type=\"desktop-id\">$NIGHTLY_DESK_ID.desktop</launchable>|g" \
+        -e "s|<icon type=\"stock\">$APP_ID</icon>|<icon type=\"stock\">$NIGHTLY_DESK_ID</icon>|g" \
+        -e "s|<binary>patronusdesign</binary>|<binary>$NFPM_BIN</binary>|g" \
+        "$NFPM_STAGE/usr/share/metainfo/$APP_ID.metainfo.xml" >"$NFPM_STAGE/usr/share/metainfo/$NIGHTLY_DESK_ID.metainfo.xml"
+    rm -f "$NFPM_STAGE/usr/share/metainfo/$APP_ID.metainfo.xml"
+    rm -rf "$NFPM_STAGE/usr/share/mime" "$NFPM_STAGE/usr/share/thumbnailers"
+    NIGHTLY_ICON="$ROOT/assets/app-icon/patronusdesign-nightly.png"
+    if [[ ! -f "$NIGHTLY_ICON" ]]; then
+      NIGHTLY_ICON="$ROOT/assets/app-icon/hicolor/256x256/apps/$APP_ID.png"
+    fi
+    rm -rf "$NFPM_STAGE/usr/share/icons/hicolor"
+    install -Dm644 "$NIGHTLY_ICON" \
+      "$NFPM_STAGE/usr/share/icons/hicolor/256x256/apps/$NIGHTLY_DESK_ID.png"
+  fi
   # nfpm expands env vars in fields like `version` and `arch`, but not in `contents[].src`.
-  sed "s|\${STAGE}|$STAGE|g" "$HERE/nfpm.yaml" >"$WORK/nfpm.yaml"
+  DROP_LIB_TREE=
+  # shellcheck disable=SC2016
+  [[ -d "$NFPM_STAGE/usr/lib" ]] || DROP_LIB_TREE='\|^  - src: \${STAGE}/usr/lib/|,+2d;'
+  # shellcheck disable=SC2016
+  sed "${DROP_LIB_TREE}s|\${STAGE}|$NFPM_STAGE|g;s|\${NFPM_BIN}|$NFPM_BIN|g;s|\${NFPM_CLI}|$NFPM_CLI|g" "$HERE/nfpm.yaml" >"$WORK/nfpm.yaml"
   for fmt in deb rpm; do
     if has "$fmt"; then (cd "$ROOT" && nfpm package -f "$WORK/nfpm.yaml" -p "$fmt" -t "$DIST/$BASENAME.$fmt"); fi
   done
@@ -125,10 +249,51 @@ if has appimage; then
   cp -R "$STAGE" "$APPDIR"
   # Keep sctk-adwaita's MIT notice in the AppImage.
   install -Dm644 "$ROOT/NOTICE" "$APPDIR/usr/share/doc/patronusdesign/NOTICE"
-  ln -s usr/bin/patronusdesign "$APPDIR/AppRun"
-  cp "$HERE/$APP_ID.desktop" "$APPDIR/$APP_ID.desktop"
-  cp "$ROOT/assets/app-icon/hicolor/256x256/apps/$APP_ID.png" "$APPDIR/$APP_ID.png"
-  ln -s "$APP_ID.png" "$APPDIR/.DirIcon"
+  if [[ "$IS_NIGHTLY" = 1 ]]; then
+    APPIMAGE_ID="$APP_ID.nightly-v1"
+    cat >"$APPDIR/AppRun" <<'APPRUN'
+#!/bin/sh
+# Start the compiled nightly-v1 flavor. A real file, never a symlink to the binary: the flavor
+# needs the Launcher's profile pair, and the app refuses a PATRONUSDESIGN_CONFIG_DIR override.
+set -eu
+APPDIR="${APPDIR:-$(cd "$(dirname "$0")" && pwd)}"
+real_bin="$APPDIR/usr/bin/patronusdesign"
+if [ "${1:-}" = "--launch-profile" ] || [ "${1:-}" = "--profile-root" ]; then
+  # The Launcher already supplied the protocol: pass its command line through untouched.
+  exec "$real_bin" "$@"
+fi
+if [ "${1:-}" = "--version" ] || [ "${1:-}" = "-V" ]; then
+  exec "$real_bin" "$@"
+fi
+profile_root="${XDG_DATA_HOME:-${HOME:?HOME is required}/.local/share}/patronusdesign-nightly"
+if [ "${1:-}" = "--" ]; then
+  # The caller's own separator stays the only one.
+  exec "$real_bin" --launch-profile nightly-v1 --profile-root "$profile_root" "$@"
+fi
+exec "$real_bin" --launch-profile nightly-v1 --profile-root "$profile_root" -- "$@"
+APPRUN
+    chmod 755 "$APPDIR/AppRun"
+    sed -e "s|^Icon=$APP_ID$|Icon=$APPIMAGE_ID|" \
+        -e "s|^Name=Patronus Design$|Name=Patronus Design Nightly|" \
+        -e '/^MimeType=/d' \
+        "$APPDIR/usr/share/applications/$APP_ID.desktop" >"$APPDIR/usr/share/applications/$APPIMAGE_ID.desktop"
+    rm -f "$APPDIR/usr/share/applications/$APP_ID.desktop"
+    cp "$APPDIR/usr/share/applications/$APPIMAGE_ID.desktop" "$APPDIR/$APPIMAGE_ID.desktop"
+    NIGHTLY_ICON="$ROOT/assets/app-icon/patronusdesign-nightly.png"
+    if [[ ! -f "$NIGHTLY_ICON" ]]; then
+      NIGHTLY_ICON="$ROOT/assets/app-icon/hicolor/256x256/apps/$APP_ID.png"
+    fi
+    rm -rf "$APPDIR/usr/share/icons/hicolor"
+    install -Dm644 "$NIGHTLY_ICON" \
+      "$APPDIR/usr/share/icons/hicolor/256x256/apps/$APPIMAGE_ID.png"
+    cp "$NIGHTLY_ICON" "$APPDIR/$APPIMAGE_ID.png"
+    ln -s "$APPIMAGE_ID.png" "$APPDIR/.DirIcon"
+  else
+    ln -s usr/bin/patronusdesign "$APPDIR/AppRun"
+    cp "$HERE/$APP_ID.desktop" "$APPDIR/$APP_ID.desktop"
+    cp "$ROOT/assets/app-icon/hicolor/256x256/apps/$APP_ID.png" "$APPDIR/$APP_ID.png"
+    ln -s "$APP_ID.png" "$APPDIR/.DirIcon"
+  fi
 
   TOOL="${APPIMAGETOOL:-$(command -v appimagetool || true)}"
   if [[ -z "$TOOL" ]]; then
@@ -154,12 +319,25 @@ if has appimage; then
   # fetch only the blocks that changed in a newer release, through the .zsync published next to
   # each AppImage on GitHub Releases. `latest` is the newest published release that is not a
   # pre-release. A fork's builds point at its own releases through GITHUB_REPOSITORY.
-  REPO="${GITHUB_REPOSITORY:-darcon2k12345/designcraft}"
-  UPDATE_INFO="gh-releases-zsync|${REPO%%/*}|${REPO#*/}|latest|patronusdesign-*-linux-$ARCH.AppImage.zsync"
+  REPO="${GITHUB_REPOSITORY:-storytold/designcraft}"
+  UPDATE_ARGS=()
+  if [[ "$IS_NIGHTLY" = 0 ]]; then
+    UPDATE_INFO="gh-releases-zsync|${REPO%%/*}|${REPO#*/}|latest|patronusdesign-*-linux-$ARCH.AppImage.zsync"
+    UPDATE_ARGS=(-u "$UPDATE_INFO")
+  else
+    # Nightly releases are GitHub pre-releases (`latest` only selects stable releases), so point
+    # zsync update metadata at pre-release tags rather than stable `latest`.
+    NIGHTLY_ZSYNC_PATTERN="patronusdesign-*-nightly*-linux-$ARCH.AppImage.zsync"
+    if [[ "$VERSION" != *-nightly* ]]; then
+      NIGHTLY_ZSYNC_PATTERN="patronusdesign-*-linux-$ARCH.AppImage.zsync"
+    fi
+    UPDATE_INFO="gh-releases-zsync|${REPO%%/*}|${REPO#*/}|latest-pre|$NIGHTLY_ZSYNC_PATTERN"
+    UPDATE_ARGS=(-u "$UPDATE_INFO")
+  fi
   # Extract-and-run: works without FUSE (containers, CI). The output embeds the static runtime,
   # so users don't need libfuse2 either. With zsyncmake on the host (CI installs the zsync
   # package) appimagetool also writes the .zsync, into its working directory, hence the cd.
-  (cd "$DIST" && ARCH="$ARCH" APPIMAGE_EXTRACT_AND_RUN=1 "$TOOL" --no-appstream -u "$UPDATE_INFO" "$APPDIR" "$OUT")
+  (cd "$DIST" && ARCH="$ARCH" APPIMAGE_EXTRACT_AND_RUN=1 "$TOOL" --no-appstream "${UPDATE_ARGS[@]}" "$APPDIR" "$OUT")
   echo "wrote $OUT"
   if [[ -s "$OUT.zsync" ]]; then
     echo "wrote $OUT.zsync"

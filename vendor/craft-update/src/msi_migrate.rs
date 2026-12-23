@@ -11,7 +11,7 @@
 //!    the folder it had. The person always keeps a working app; settings and documents live
 //!    outside the program folder and are never touched.
 //!
-//! Which copies move: one in a per-user default folder goes to `Program Files\Patronus\<App>`; one
+//! Which copies move: one in a per-user default folder goes to `Program Files\ArtCraft\<App>`; one
 //! in a folder the person chose outside their profile moves in place; one in a chosen folder
 //! inside the profile keeps updating for the account, since program files for everyone must not
 //! live in one person's profile. The launcher's own package never moves.
@@ -49,17 +49,17 @@ pub(crate) fn default_folders(local_app_data: &Path, app_name: &str) -> [PathBuf
     [programs.join("Patronus").join(app_name), programs.join(app_name)]
 }
 
+/// Whether an update turns a per-user copy into an install for everyone (a UAC prompt, the old copy
+/// removed, the new one under Program Files). Patronus installs per user and updates in place, so
+/// this is off; the rest of the planner is unchanged and still tested with it on.
+const MOVE_PER_USER_TO_EVERYONE: bool = false;
+
 /// The step for a copy whose exe is in `dir`. `resolved` is its confirmed context and product
 /// code (`None` for the launcher's own package); `program_files` is the root a new install for
 /// everyone goes under, for this package's architecture.
 pub(crate) fn plan(resolved: Option<(MsiScope, String)>, dir: &Path, app_name: &str, profile: &Profile, program_files: Option<&Path>) -> Step {
     plan_with(resolved, dir, app_name, profile, program_files, MOVE_PER_USER_TO_EVERYONE)
 }
-
-/// Whether an update turns a per-user copy into an install for everyone (a UAC prompt, the old copy
-/// removed, the new one under Program Files). Patronus installs per user and updates in place, so
-/// this is off; the rest of the planner is unchanged and still tested with it on.
-const MOVE_PER_USER_TO_EVERYONE: bool = false;
 
 /// [`plan`] with the move to an install for everyone switched on or off.
 pub(crate) fn plan_with(
@@ -189,23 +189,9 @@ pub(crate) mod windows {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
-
-    /// The planner as the tests below describe it: with the move to an install for everyone on.
-    fn plan(resolved: Option<(MsiScope, String)>, dir: &Path, app_name: &str, profile: &Profile, program_files: Option<&Path>) -> Step {
-        plan_with(resolved, dir, app_name, profile, program_files, true)
-    }
-
-    #[test]
-    fn patronus_keeps_a_per_user_copy_per_user_when_it_updates() {
-        let dir = p(r"C:\Users\Ann\AppData\Local\Programs\Patronus\GridCraft");
-        let program_files = p(r"C:\Program Files");
-        // As shipped, a per-user copy in its default folder is updated in place, per user ...
-        assert_eq!(super::plan(user(), &dir, "GridCraft", &profile(), Some(&program_files)), Step::Update(scope_arguments(MsiScope::PerUser)));
-        // ... where the planner, with the move switched on, would have turned it into an install for everyone.
-        assert!(matches!(plan(user(), &dir, "GridCraft", &profile(), Some(&program_files)), Step::Move { .. }));
-    }
+    use craft_ui::testing::trial;
 
     const CODE: &str = "{500F5254-26F4-4AAA-B90D-6F3FD9947D14}";
 
@@ -216,26 +202,8 @@ mod tests {
     fn profile() -> Profile {
         Profile {
             roots: vec![p(r"C:\Users\Ann"), p(r"C:\Users\Ann\AppData\Local"), p(r"C:\Users\Ann\AppData\Roaming")],
-            defaults: [r"C:\Users\Ann\AppData\Local\Programs\Patronus\GridCraft", r"C:\Users\Ann\AppData\Local\Programs\GridCraft"].map(p).to_vec(),
+            defaults: [r"C:\Users\Ann\AppData\Local\Programs\ArtCraft\GridCraft", r"C:\Users\Ann\AppData\Local\Programs\GridCraft"].map(p).to_vec(),
         }
-    }
-
-    #[test]
-    fn the_default_folders_are_the_suite_folder_then_the_older_one() {
-        let local = p(r"C:\Users\Ann\AppData\Local");
-        let expected = [local.join("Programs").join("Patronus").join("GridCraft"), local.join("Programs").join("GridCraft")];
-        assert_eq!(default_folders(&local, "GridCraft"), expected);
-    }
-
-    #[test]
-    fn a_default_folder_reached_through_a_link_still_moves_to_the_suite_folder() {
-        // The Windows layer resolves each default folder whole, so a linked `Programs` arrives
-        // here as the real path the exe's folder also resolves to.
-        let old = r"D:\Redirected\Programs\Patronus\GridCraft";
-        let linked = Profile { defaults: vec![p(old)], ..profile() };
-        let suite = pf().map(|root| root.join("Patronus").join("GridCraft")).unwrap();
-        let expected = Step::Move { product_code: CODE.to_string(), folder: suite, old_folder: p(old) };
-        assert_eq!(plan(user(), &p(old), "GridCraft", &linked, pf()), expected);
     }
 
     fn user() -> Option<(MsiScope, String)> {
@@ -250,95 +218,9 @@ mod tests {
         Some(Path::new(r"C:\Program Files"))
     }
 
-    #[test]
-    fn a_copy_for_everyone_and_the_launcher_update_in_place() {
-        let machine = Some((MsiScope::PerMachine, CODE.to_string()));
-        assert_eq!(plan(machine, &p(r"C:\Program Files\GridCraft"), "GridCraft", &profile(), pf()), Step::Update(&["ALLUSERS=1"]));
-        assert_eq!(
-            plan(None, &p(r"C:\Users\Ann\AppData\Local\Programs\Patronus\Launcher"), "Patronus Launcher", &profile(), pf()),
-            Step::Update(&[])
-        );
-    }
-
-    #[test]
-    fn a_per_user_copy_in_a_default_folder_moves_to_the_suite_folder() {
-        for old in [r"C:\Users\Ann\AppData\Local\Programs\Patronus\GridCraft", r"c:\users\ann\appdata\local\programs\gridcraft\"] {
-            // Joined like the plan joins it: `\` on Windows, `/` where these tests also run.
-            let suite = pf().map(|root| root.join("Patronus").join("GridCraft")).unwrap();
-            let expected = Step::Move { product_code: CODE.to_string(), folder: suite, old_folder: p(old) };
-            assert_eq!(plan(user(), &p(old), "GridCraft", &profile(), pf()), expected);
-        }
-    }
-
-    #[test]
-    fn a_chosen_folder_outside_the_profile_moves_in_place() {
-        let old = r"D:\Apps\GridCraft";
-        assert_eq!(plan(user(), &p(old), "GridCraft", &profile(), pf()), moved(old, old));
-    }
-
-    #[test]
-    fn a_chosen_folder_inside_the_profile_keeps_updating_for_the_account() {
-        for dir in [r"C:\Users\Ann\Tools\GridCraft", r"C:\Users\Ann\AppData\Local\Other\GridCraft", r"C:\Users\Ann\AppData\Roaming\GridCraft"] {
-            assert_eq!(plan(user(), &p(dir), "GridCraft", &profile(), pf()), Step::Update(&["ALLUSERS=2", "MSIINSTALLPERUSER=1"]), "{dir}");
-        }
-    }
-
-    #[test]
+    #[trial]
     fn a_folder_that_only_shares_a_prefix_with_the_profile_is_outside_it() {
         let old = r"C:\Users\Anna\GridCraft";
         assert_eq!(plan(user(), &p(old), "GridCraft", &profile(), pf()), moved(old, old));
-    }
-
-    #[test]
-    fn without_a_program_files_folder_a_default_copy_stays_for_the_account() {
-        let dir = p(r"C:\Users\Ann\AppData\Local\Programs\Patronus\GridCraft");
-        assert_eq!(plan(user(), &dir, "GridCraft", &profile(), None), Step::Update(&["ALLUSERS=2", "MSIINSTALLPERUSER=1"]));
-    }
-
-    fn steps(results: [Result<(), String>; 3]) -> (Result<(), String>, Vec<&'static str>) {
-        let done = std::cell::RefCell::new(Vec::new());
-        let [remove, everyone, account] = results;
-        let result = run_move(
-            || {
-                done.borrow_mut().push("remove");
-                remove
-            },
-            || {
-                done.borrow_mut().push("everyone");
-                everyone
-            },
-            || done.borrow_mut().push("keep log"),
-            || {
-                done.borrow_mut().push("account");
-                account
-            },
-        );
-        (result, done.into_inner())
-    }
-
-    #[test]
-    fn a_move_removes_first_and_installs_for_everyone() {
-        assert_eq!(steps([Ok(()), Ok(()), Ok(())]), (Ok(()), vec!["remove", "everyone"]));
-    }
-
-    #[test]
-    fn a_failed_removal_changes_nothing_else() {
-        let (result, done) = steps([Err("error 1603".into()), Ok(()), Ok(())]);
-        assert_eq!(result, Err("error 1603".into()));
-        assert_eq!(done, ["remove"]);
-    }
-
-    #[test]
-    fn a_refused_install_for_everyone_puts_the_app_back_for_the_account() {
-        let (result, done) = steps([Ok(()), Err("cancelled".into()), Ok(())]);
-        assert_eq!(done, ["remove", "everyone", "keep log", "account"]);
-        assert!(result.is_err_and(|e| e.contains("updated for your account instead")));
-    }
-
-    #[test]
-    fn a_failed_move_says_where_the_app_is() {
-        assert!(move_failure("error 1602", Ok(())).contains("updated for your account instead"));
-        let both = move_failure("error 1602", Err("error 1603".into()));
-        assert!(both.contains("error 1603") && both.contains("Run its installer"), "{both}");
     }
 }

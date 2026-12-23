@@ -3,7 +3,7 @@
 
   inputs = {
     # Patronus Design needs edition 2024 and rustc ≥ 1.95, so the flake tracks unstable. Consumers on a
-    # release channel can retarget it: `inputs.patronusdesign.inputs.nixpkgs.follows = "nixpkgs";`
+    # release channel can retarget it: `inputs.designcraft.inputs.nixpkgs.follows = "nixpkgs";`
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
     # Optional build input of the repository: the fonts that the build embeds when `CRAFT_FONTS_DIR`
@@ -60,7 +60,7 @@
         }
       );
 
-      # `nixpkgs.overlays = [ inputs.patronusdesign.overlays.default ]` → `pkgs.patronusdesign` everywhere.
+      # `nixpkgs.overlays = [ inputs.designcraft.overlays.default ]` → `pkgs.designcraft` everywhere.
       overlays.default = final: _prev: {
         patronusdesign = final.callPackage ./nix/package.nix packageArgs;
       };
@@ -69,7 +69,7 @@
         _: system: {
           default = {
             type = "app";
-            program = lib.getExe self.packages.${system}.patronusdesign;
+            program = lib.getExe self.packages.${system}.designcraft;
           };
         }
       );
@@ -77,7 +77,7 @@
       devShells = forAllSystems (
         pkgs: system:
         let
-          patronusdesign = self.packages.${system}.patronusdesign;
+          patronusdesign = self.packages.${system}.designcraft;
         in
         {
           default = pkgs.mkShell (
@@ -105,7 +105,7 @@
 
       checks = forAllSystems (
         pkgs: system: {
-          patronusdesign = self.packages.${system}.patronusdesign;
+          patronusdesign = self.packages.${system}.designcraft;
 
           # `nix fmt` formats the flake; this keeps it formatted.
           formatting =
