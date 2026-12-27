@@ -664,7 +664,7 @@ pub const UI_COMMANDS: &[(&str, &str, Option<&str>, &str)] = &[
         "help.about",
         "About Patronus Design",
         None,
-        "{open?: true, tab?: \"about\"|\"contributors\"|\"models\"} — the About window: splash with support link, contributor and model credits (open: false closes it)",
+        "{open?: true} — the About window: splash with version and Request Support link (open: false closes it)",
     ),
     ("help.checkForUpdates", "Check for Updates…", None, "{} — checks for newer releases and offers to update"),
     (
