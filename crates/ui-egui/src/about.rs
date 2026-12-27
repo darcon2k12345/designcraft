@@ -1,6 +1,4 @@
-//! Help › About Patronus Design: tabs About · Contributors · Models. About is the splash with the
-//! Patronus Design icon, version, and Request Support button; Contributors and Models are the
-//! compiled-in credits (`crate::credits`).
+//! Help › About Patronus Design: splash with the Patronus Design icon, version, and Request Support button.
 
 use egui::{Color32, Rect, Stroke, pos2, vec2};
 use patronusdesign_engine::links;
@@ -14,8 +12,8 @@ pub const BRAND: Color32 = Color32::from_rgb(0x4f, 0xc3, 0x6a);
 /// 128 px Patronus Design app icon shown in About and the start screen support card.
 const PATRONUS_ICON_PNG: &[u8] = include_bytes!("../../../assets/app-icon/hicolor/128x128/apps/com.patronus.patronusdesign.png");
 
-/// The About window's tabs, in `UiState::about_tab` order (`help.about {tab}` names them in lowercase).
-pub const ABOUT_TABS: [&str; 3] = ["About", "Contributors", "Models"];
+/// The About window's single page (`help.about {tab}` names it in lowercase).
+pub const ABOUT_TABS: [&str; 1] = ["About"];
 
 /// Paint the Patronus Design icon into `rect` (square), decoded once and cached.
 pub fn paint_mark_in(ctx: &egui::Context, painter: &egui::Painter, rect: Rect, _color: Color32) {
@@ -51,14 +49,13 @@ pub fn show(app: &mut DesignApp, ctx: &egui::Context) {
     framework::show(app, ctx);
 }
 
-/// Help › About on the framework: a dialog with its three tabs, Request Support action, and credits.
+/// Help › About on the framework: a single-page dialog with version info and Request Support action.
 mod framework {
-    use super::{ABOUT_TABS, BRAND, DesignApp, json, links, paint_mail_icon, paint_mark_in};
+    use super::{BRAND, DesignApp, json, links, paint_mail_icon, paint_mark_in};
     use craft_ui_panels::dialog::Dialog as FrameworkDialog;
     use craft_ui_panels::sections::{DialogRole, FooterButton};
     use craft_ui_widgets::buttons::Button;
-    use craft_ui_widgets::choice::Segmented;
-    use craft_ui_widgets::contract::{Bind, Entry, LeastWidth, Politeness, Props as _, Show as _, ShowContainer as _, Sizing, announce};
+    use craft_ui_widgets::contract::{Bind, LeastWidth, Politeness, Props as _, Show as _, ShowContainer as _, Sizing, announce};
     use craft_ui_widgets::display::{Picture, PictureSize, Shade, Text};
     use craft_ui_widgets::layout_components::{Row, Stack};
     use craft_ui_widgets::list::{ThumbAspect, ThumbSize};
@@ -101,9 +98,6 @@ mod framework {
         let tr = |s: &str| crate::i18n::tr(&lang, s).to_string();
         let mut opened = true;
         let mut open: Option<&'static str> = None;
-        let mut urls: Vec<String> = Vec::new();
-        let tab = app.ui.about_tab;
-        let mut next_tab = tab;
         let own = crate::dialogs::framework::own_windows(app);
         let shown = egui::Area::new(egui::Id::unique("about_framework_host")).order(egui::Order::Foreground).show(ctx, |ui| {
             let dialog = FrameworkDialog::new(tr("About Patronus Design"))
@@ -113,30 +107,18 @@ mod framework {
                 .closable(false)
                 .outer_gesture(false)
                 .close_on_enter(false)
-                // Only the credit tabs resize: a dragged size stays through a tab change, and one taken from the narrow About
-                // tab would leave the credit tables too narrow.
-                .overlay(move |overlay| overlay.resizable(tab != 0))
-                .least_width(if tab == 0 { LeastWidth::Dialog } else { LeastWidth::WideDialog })
+                .overlay(|overlay| overlay.resizable(false))
+                .least_width(LeastWidth::Dialog)
                 .buttons(vec![FooterButton::new(tr("  Close  ").trim().to_owned(), DialogRole::Cancel)]);
-            crate::dialogs::framework::in_own_window(dialog, own, tab != 0)
+            crate::dialogs::framework::in_own_window(dialog, own, false)
                 .show(ui, |ui, _| {
                     Stack::new().id_salt("about").fill_width().show(ui, |ui, _| {
-                        let entries: Vec<Entry<String>> = ABOUT_TABS.iter().enumerate().map(|(i, l)| Entry::new(i.to_string(), tr(l))).collect();
-                        let out = Segmented::new(tr("About Patronus Design"), Bind::given(tab.to_string()), &entries).id_salt("about_tabs").show(ui);
-                        if let Some(picked) = out.events.committed().and_then(|v| v.parse::<u8>().ok()) {
-                            next_tab = picked;
-                        }
-                        match tab {
-                            1 => urls.extend(crate::credits::contributors_framework(ui, &lang)),
-                            2 => crate::credits::models_framework(ui, &lang),
-                            _ => about_page(ui, &lang, &mut open),
-                        }
+                        about_page(ui, &lang, &mut open);
                     });
                 })
                 .output
         });
-        app.ui.about_tab = next_tab;
-        app.ui.pending_urls.extend(urls);
+        app.ui.about_tab = 0;
         if !opened || shown.inner.closed.is_some() || shown.inner.picked.is_some() {
             app.ui.about = false;
         }
@@ -505,5 +487,18 @@ mod tests {
         );
         assert!(app.ui.about, "activating Copy Version keeps the About dialog open");
         assert!(app.session.active().unwrap().selection.items.is_empty(), "keyboard Copy Version must not select canvas items behind About");
+    }
+
+    #[test]
+    fn about_dialog_omits_models_and_contributors_tabs() {
+        let mut app = DesignApp::new(patronusdesign_engine::Session::new(), crate::Services::default());
+        assert!(app.run("help.about", json!({"tab": "models"})).is_err(), "models tab is rejected");
+        assert!(app.run("help.about", json!({"tab": "contributors"})).is_err(), "contributors tab is rejected");
+        app.run("help.about", json!({})).unwrap();
+        let h = crate::test_window::open(app, vec2(1280.0, 900.0));
+        assert!(h.query_all_by_label("Request Support").next().is_some(), "About page still shows Request Support");
+        assert!(h.query_all_by_label("Models").next().is_none(), "Models tab must not be shown");
+        assert!(h.query_all_by_label("AI Models").next().is_none(), "AI Models tab must not be shown");
+        assert!(h.query_all_by_label("Contributors").next().is_none(), "Contributors tab must not be shown");
     }
 }
