@@ -17,7 +17,7 @@ vendor: Patronus
 homepage: https://github.com/darcon2k12345/designcraft
 license: MIT OR Apache-2.0
 description: |-
-  Open-source, native page layout and publishing that works the way InDesign users expect.
+  Native page layout and publishing that works the way InDesign users expect.
   Spreads and parent pages, threaded text frames, paragraph and character styles, swatches,
   text wrap and a Knuth-Plass paragraph composer; IDML import and export.
   Includes patronusdesign-cli, a headless renderer and command runner.

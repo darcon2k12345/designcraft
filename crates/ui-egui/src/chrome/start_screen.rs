@@ -197,7 +197,10 @@ mod framework {
         ui.scope_builder(egui::UiBuilder::new().max_rect(r.shrink(48.0)), |ui| {
             Stack::new().id_salt("start_screen").fill_width().scroll(Scroll::vertical()).room_height(room).show(ui, |ui, _| {
                 Text::new(tr("Welcome to Patronus Design")).role(TypeRole::Title).sizing(Sizing::FillWidth).show(ui);
-                Text::new(tr("Page layout for print and screen — fast, open and scriptable.")).shade(Shade::Muted).sizing(Sizing::FillWidth).show(ui);
+                Text::new(tr("Page layout for print and screen — fast, native and scriptable."))
+                    .shade(Shade::Muted)
+                    .sizing(Sizing::FillWidth)
+                    .show(ui);
                 Row::new().id_salt("start_actions").wrap(true).show(ui, |ui, _| {
                     if Button::new(padded(&lang, "  New file  ")).id_salt("start_new").variant(Variant::PRIMARY).show(ui).clicked() {
                         asks.push(Ask::Run("app.newDocumentDialog", json!({})));
