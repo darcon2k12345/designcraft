@@ -152,7 +152,7 @@ mod framework {
             let short = commit.get(..12).unwrap_or(commit);
             Text::new(format!("nightly-v1 · {short}")).role(TypeRole::Caption).shade(Shade::Muted).sizing(Sizing::FillWidth).show(ui);
         }
-        Text::new(tr("Page layout for print and screen — fast, open and scriptable.")).sizing(Sizing::FillWidth).show(ui);
+        Text::new(tr("Page layout for print and screen — fast, native and scriptable.")).sizing(Sizing::FillWidth).show(ui);
         if support_button(ui, tr("Request Support"), "about_support") {
             *open = Some("support");
         }
@@ -161,7 +161,7 @@ mod framework {
             .shade(Shade::Muted)
             .sizing(Sizing::FillWidth)
             .show(ui);
-        Text::new(tr("Open source. No telemetry.")).role(TypeRole::Caption).shade(Shade::Muted).sizing(Sizing::FillWidth).show(ui);
+        Text::new(tr("No telemetry.")).role(TypeRole::Caption).shade(Shade::Muted).sizing(Sizing::FillWidth).show(ui);
     }
 }
 
@@ -500,5 +500,6 @@ mod tests {
         assert!(h.query_all_by_label("Models").next().is_none(), "Models tab must not be shown");
         assert!(h.query_all_by_label("AI Models").next().is_none(), "AI Models tab must not be shown");
         assert!(h.query_all_by_label("Contributors").next().is_none(), "Contributors tab must not be shown");
+        assert!(h.query_all_by_label("Open source. No telemetry.").next().is_none(), "Open source text must not be shown");
     }
 }
