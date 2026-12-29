@@ -1273,7 +1273,31 @@ fn configure_copied_spread_pages(d: &mut patronusdesign_doc::Document, sp: &patr
         // A copy on the other side of the spine has its dragged columns mirrored.
         let columns = pg.columns_from(src);
         (pg.width, pg.height, pg.margins, pg.columns, pg.liquid) = (src.width, src.height, src.margins, columns, src.liquid);
+        // Each copy keeps its page's own parent and page settings, as a copy to another document does.
+        (pg.parent, pg.local_margins, pg.overridden) = (src.parent, src.local_margins, src.overridden.clone());
+        (pg.show_parent_items, pg.show_parent_overlay) = (src.show_parent_items, src.show_parent_overlay);
         nsp.relayout();
+    }
+}
+
+/// A spread's transition and rotation live on its first page: once every copy is in its final
+/// place, a copy that starts a spread takes the source spread's and any other copy holds none,
+/// even when repagination split the copies or a move gave them new neighbours.
+fn give_copied_spreads_transition(
+    d: &mut patronusdesign_doc::Document,
+    copied: &[(&Arc<patronusdesign_doc::Spread>, Vec<patronusdesign_doc::PageId>)],
+) {
+    for (sp, dst_ids) in copied {
+        let Some(first) = sp.pages.first() else { continue };
+        for &dst_id in dst_ids {
+            let Some((nsi, npi)) =
+                d.spreads.iter().enumerate().find_map(|(si, nsp)| nsp.pages.iter().position(|pg| pg.id == dst_id).map(|pi| (si, pi)))
+            else {
+                continue;
+            };
+            let pg = &mut Arc::make_mut(&mut d.spreads[nsi]).pages[npi];
+            (pg.transition, pg.view_rotation) = if npi == 0 { (first.transition, first.view_rotation) } else { (None, 0) };
+        }
     }
 }
 
@@ -1368,8 +1392,10 @@ fn duplicate_spreads(d: &mut patronusdesign_doc::Document, requested_spreads: &[
                 d.move_page(first + k, to + k)?;
             }
         }
+        give_copied_spreads_transition(d, &copied);
         return Ok(json!({"page": to}));
     }
+    give_copied_spreads_transition(d, &copied);
     let page = first_copy_id.and_then(|id| d.pages().find(|(_, _, pg)| pg.id == id).map(|(abs, _, _)| abs)).unwrap_or(0);
     Ok(json!({"page": page}))
 }
