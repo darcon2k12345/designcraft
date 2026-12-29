@@ -25,6 +25,8 @@ on:
           - all
           - windows
           - macos
+          - macos-aarch64
+          - macos-x86_64
           - linux
 
 permissions:
@@ -94,16 +96,15 @@ jobs:
           if-no-files-found: error
 
   macos:
-    if: ${{ inputs.platforms == 'all' || inputs.platforms == 'macos' }}
+    if: ${{ inputs.platforms == 'all' || inputs.platforms == 'macos' || inputs.platforms == 'macos-aarch64' || inputs.platforms == 'macos-x86_64' }}
     name: macOS ${{ matrix.arch }}
     timeout-minutes: 240
     runs-on: macos-15
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix:
-        include:
-          - { arch: aarch64, target: aarch64-apple-darwin }
-          - { arch: x86_64, target: x86_64-apple-darwin }
+        include: ${{ fromJSON(inputs.platforms == 'macos-aarch64' && '[{"arch":"aarch64","target":"aarch64-apple-darwin"}]' || inputs.platforms == 'macos-x86_64' && '[{"arch":"x86_64","target":"x86_64-apple-darwin"}]' || '[{"arch":"aarch64","target":"aarch64-apple-darwin"},{"arch":"x86_64","target":"x86_64-apple-darwin"}]') }}
     env:
       TAG: ${{ inputs.tag }}
     steps:
@@ -239,6 +240,7 @@ jobs:
       TAG: ${{ inputs.tag }}
       PLATFORMS: ${{ inputs.platforms }}
       GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
     steps:
       - name: Download built platform artifacts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -261,13 +263,13 @@ jobs:
             exit 1
           fi
           if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" --title "$TAG" --notes "Patronus Design $TAG release (Windows, macOS, Linux)."
+            gh release create "$TAG" --target "${{ github.sha }}" --title "$TAG" --notes "Patronus Design $TAG release (Windows, macOS, Linux)."
           fi
           gh release upload "$TAG" "${files[@]}" --clobber
 
           # Build or update SHA256SUMS.txt cleanly
           (cd release-assets && sha256sum -- * > ../new-sums.txt)
-          if [[ "$PLATFORMS" != "all" ]] && gh release download "$TAG" -p SHA256SUMS.txt --output old-sums.txt >/dev/null 2>&1; then
+          if gh release download "$TAG" -p SHA256SUMS.txt --output old-sums.txt >/dev/null 2>&1; then
             python3 - <<'PY'
           from pathlib import Path
           sums = {}
