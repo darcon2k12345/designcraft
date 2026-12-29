@@ -33,6 +33,16 @@ on:
         required: false
         default: ""
         type: string
+      macos_runner:
+        description: "macOS runner label (Intel runners have 4 cores / 14 GB RAM and avoid arm64 runner queue limits)"
+        required: false
+        default: macos-15-intel
+        type: choice
+        options:
+          - macos-15-intel
+          - macos-26-intel
+          - macos-15
+          - macos-26
 
 permissions:
   contents: write
@@ -105,7 +115,7 @@ jobs:
     if: ${{ inputs.from_run_id == '' && (inputs.platforms == 'all' || inputs.platforms == 'macos' || inputs.platforms == 'macos-aarch64' || inputs.platforms == 'macos-x86_64') }}
     name: macOS ${{ matrix.arch }}
     timeout-minutes: 240
-    runs-on: macos-15
+    runs-on: ${{ inputs.macos_runner || 'macos-15-intel' }}
     strategy:
       fail-fast: false
       max-parallel: 1
@@ -149,16 +159,19 @@ jobs:
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: packaging/macos/package.sh --arch "${{ matrix.arch }}"
-      - name: Smoke-test packaged macOS app bundle on Apple Silicon
-        if: ${{ matrix.arch == 'aarch64' }}
+      - name: Smoke-test packaged macOS DMG and app bundle
         run: |
           set -euo pipefail
-          dmg="$(ls dist/release/patronusdesign-*-macos-aarch64.dmg)"
+          dmg="$(ls dist/release/patronusdesign-*-macos-${{ matrix.arch }}.dmg)"
           mount_dir="$(mktemp -d)"
           trap 'hdiutil detach "$mount_dir" >/dev/null 2>&1 || true; rmdir "$mount_dir" 2>/dev/null || true' EXIT
           hdiutil attach -nobrowse -readonly -mountpoint "$mount_dir" "$dmg" >/dev/null
-          "$mount_dir/Patronus Design.app/Contents/MacOS/Patronus Design" --version
-          "$mount_dir/Patronus Design.app/Contents/MacOS/patronusdesign-cli" --version
+          lipo -info "$mount_dir/Patronus Design.app/Contents/MacOS/Patronus Design"
+          lipo -info "$mount_dir/Patronus Design.app/Contents/MacOS/patronusdesign-cli"
+          if [[ ("${{ matrix.arch }}" == "aarch64" && "${{ runner.arch }}" == "ARM64") || ("${{ matrix.arch }}" == "x86_64" && "${{ runner.arch }}" == "X64") ]]; then
+            "$mount_dir/Patronus Design.app/Contents/MacOS/Patronus Design" --version
+            "$mount_dir/Patronus Design.app/Contents/MacOS/patronusdesign-cli" --version
+          fi
       - name: Clean up temporary signing keychain
         if: always() && env.MACOS_KEYCHAIN != ''
         run: security delete-keychain "$MACOS_KEYCHAIN" || true
@@ -240,7 +253,7 @@ jobs:
   publish:
     name: Publish GitHub Release
     needs: [windows, macos, linux]
-    if: ${{ always() && !cancelled() && needs.windows.result != 'failure' && needs.macos.result != 'failure' && needs.linux.result != 'failure' }}
+    if: ${{ always() && !cancelled() && needs.windows.result != 'failure' && needs.macos.result != 'failure' && needs.linux.result != 'failure' && (inputs.from_run_id != '' || needs.windows.result == 'success' || needs.macos.result == 'success' || needs.linux.result == 'success') }}
     runs-on: ubuntu-24.04
     env:
       TAG: ${{ inputs.tag }}
